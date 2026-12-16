@@ -1,6 +1,6 @@
 #include "audio.hpp"
 #include <cstdio>
-int wmain() {
+int wmain(int argc, wchar_t **argv) {
   try {
     vector<int16_t> samples(88200);
     for (int i = 0; i < 88200; i++)
@@ -20,7 +20,33 @@ int wmain() {
         throw 1;
       off += n * 2;
     });
-    return off != 88200;
+    if (off != 88200)
+      return 3;
+    for (int i = 1; i < argc; i++) {
+      Media file;
+      file.open(argv[i]);
+      off = 44100;
+      file.decode(true, 500, stop, [&](BYTE *b, int n) {
+        if (off + 2 * n > 88200 || memcmp(b, samples.data() + off, n * 4))
+          throw 1;
+        off += n * 2;
+      });
+      if (off != 88200)
+        return 4;
+    }
+    if (argc > 1)
+      return 0;
+    Media seek;
+    seek.open(L"test.wav");
+    off = 44100;
+    seek.decode(true, 500, stop, [&](BYTE *b, int n) {
+      if (off + 2 * n > 88200 || memcmp(b, samples.data() + off, n * 4))
+        throw 1;
+      off += n * 2;
+    });
+    if (off != 88200)
+      return 5;
+    return 0;
   } catch (...) {
     return 2;
   }

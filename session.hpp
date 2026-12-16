@@ -227,6 +227,8 @@ void queueEdit(int cmd) {
         current = i;
     }
   }
+  if (cmd > 1 && active)
+    play(current, player.position);
   auto old = selected;
   filterRows();
   selected = clamp(old + (cmd == 3   ? -1

@@ -190,6 +190,7 @@ struct Player {
   atomic<uint64_t> head = 0, tail = 0;
   vector<BYTE> ring;
   thread worker;
+  atomic<int> advance = 0;
   W signal, error;
   ~Player() { cancel(); }
   void cancel() {
@@ -197,12 +198,13 @@ struct Player {
     if (worker.joinable())
       worker.join();
   }
-  void play(W file, W device, bool pure, int ms, int offset = 0,
-            int limit = 0) {
+  void play(W file, W device, bool pure, int ms, int offset = 0, int limit = 0,
+            vector<W> following = {}) {
     cancel();
     stop = paused = done = finished = false;
     position = ms;
     head = tail = drops = 0;
+    advance = 0;
     ready = false;
     signal.clear();
     error.clear();
@@ -252,13 +254,24 @@ struct Player {
             (pure ? L"Exclusive PCM " + to_wstring(bits) +
                         L" bit · exact packing, hardware unverified"
                   : L"Shared float stereo · Windows mixing / possible SRC");
+        if (!pure) {
+          WAVEFORMATEX *mix = nullptr;
+          if (SUCCEEDED(a->GetMixFormat(&mix))) {
+            signal += L"\nSystem mix " + to_wstring(mix->nSamplesPerSec) +
+                      L" Hz · " + to_wstring(mix->wBitsPerSample) + L" bit · " +
+                      to_wstring(mix->nChannels) + L" ch";
+            CoTaskMemFree(mix);
+          }
+        }
+        vector<uint64_t> boundaries(following.size());
+        atomic<int> published = 0;
         ready = true;
         W failure;
         thread producer([&] {
           try {
             int64_t remaining =
                 limit ? int64_t(limit - ms) * rate / 1000 : INT64_MAX;
-            m.decode(pure, ms + offset, stop, [&](BYTE *data, int count) {
+            auto send = [&](BYTE *data, int count) {
               if (remaining <= 0)
                 throw 0;
               count = int(min<int64_t>(count, remaining));
@@ -276,7 +289,21 @@ struct Player {
                 count -= n;
                 head += n;
               }
-            });
+            };
+            m.decode(pure, ms + offset, stop, send);
+            for (auto &path : following) {
+              if (stop)
+                break;
+              Media other;
+              other.open(path);
+              if (other.rate != rate || other.bits != m.bits ||
+                  other.ch != m.ch || other.c->sample_fmt != m.c->sample_fmt ||
+                  other.c->codec_id != m.c->codec_id)
+                break;
+              boundaries[published.load()] = head.load();
+              ++published;
+              other.decode(pure, 0, stop, send);
+            }
           } catch (int) {
           } catch (const wchar_t *msg) {
             failure = msg;
@@ -300,6 +327,14 @@ struct Player {
             auto t = tail.load();
             bool end = done.load();
             int avail = head.load() - t;
+            auto played = t >= pad ? t - pad : 0;
+            int track = advance.load();
+            while (track < published.load() && played >= boundaries[track])
+              track++;
+            position = (track ? 0 : ms) +
+                       int((played - (track ? boundaries[track - 1] : 0)) *
+                           1000 / rate);
+            advance = track;
             if (end && !avail && !pad)
               break;
             if (!running && !end && avail < int(size)) {
@@ -323,7 +358,7 @@ struct Player {
               check(render->ReleaseBuffer(n, 0));
               tail += n;
             }
-            position = ms + int((t - pad) * 1000 / rate);
+
             if (!running) {
               check(a->Start());
               running = true;

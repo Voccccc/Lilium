@@ -78,7 +78,7 @@ void artwork(Track song) {
   }
   artCV.notify_one();
 }
-int visible = 1;
+int visible = 1, firstTrack = 0;
 extern int resumeMs;
 void play(int i, int ms = 0) {
   if (i < 0 || i >= int(queueList.size()))
@@ -89,8 +89,16 @@ void play(int i, int ms = 0) {
   auto song = now();
   artwork(song);
   SetWindowTextW(win, (song.title + L"   •   Lilium").c_str());
+  firstTrack = current;
+  vector<W> following;
+  if (!shuffleOn && repeatMode != 2 && !song.segment)
+    for (int j = current + 1; j < int(queueList.size()) &&
+                              !queueList[j].segment && j <= current + 128;
+         j++)
+      following.push_back(queueList[j].path);
   player.play(song.path, device, pure, ms, song.offset,
-              song.offset || song.segment ? song.duration : 0);
+              song.offset || song.segment ? song.duration : 0,
+              std::move(following));
   active = true;
   SetTimer(win, 1, 200, nullptr);
   redraw();
@@ -479,11 +487,15 @@ void paint(Graphics &g, float w, float h) {
   icon(x + 79, y, L"\xE893", 22, white, [] { nextSong(1); });
   icon(x - 144, y, L"\xE8B1", 18, shuffleOn ? white : Color(150, 132, 172), [] {
     shuffleOn = !shuffleOn;
+    if (active)
+      play(current, player.position);
     redraw();
   });
   icon(x + 144, y, repeatMode == 2 ? L"\xE8ED" : L"\xE8EE", 18,
        repeatMode ? white : Color(150, 132, 172), [] {
          repeatMode = (repeatMode + 1) % 3;
+         if (active)
+           play(current, player.position);
          redraw();
        });
   label(pure ? L"PURE" : L"WASAPI", x - 113, h - 27, 83, 11, soft, true, true);
@@ -664,6 +676,15 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       settings();
     return 0;
   case WM_TIMER:
+    if (!active)
+      return 0;
+    if (int i = firstTrack + player.advance.load();
+        current != i && i < int(queueList.size())) {
+      current = i;
+      artwork(now());
+      SetWindowText(win, (now().title + L"   •   Lilium").c_str());
+    }
+
     if (player.finished) {
       active = false;
       KillTimer(win, 1);

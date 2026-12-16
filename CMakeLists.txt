@@ -18,3 +18,4 @@ target_link_libraries(Lilium PRIVATE indexdb gdiplus comdlg32 shell32 gdi32 prop
 target_link_libraries(Lilium PRIVATE shlwapi winhttp)
 enable_language(RC)
 target_sources(Lilium PRIVATE dialogs.rc)
+add_executable(device_test device.cpp)
