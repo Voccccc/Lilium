@@ -33,6 +33,7 @@ inline void check(long n) {
   if (n < 0)
     throw n;
 }
+#include "endpoint.hpp"
 struct Media {
   AVFormatContext *f = nullptr;
   AVCodecContext *c = nullptr;
@@ -215,9 +216,16 @@ struct Player {
   thread worker;
   atomic<int> advance = 0;
   W signal, error;
+  endpoint::Event control, space, dataReady;
+  void pause(bool value) {
+    paused = value;
+    control.signal();
+  }
   ~Player() { cancel(); }
   void cancel() {
     stop = true;
+    control.signal();
+    space.signal();
     if (worker.joinable())
       worker.join();
   }
@@ -242,34 +250,24 @@ struct Player {
             block = channels * bits / 8, cap = rate * 2;
         if (rate > 768000 || channels > 2 || block > 8)
           throw L"Unsupported format";
-        WAVEFORMATEX fmt{WORD(pure ? 1 : 3),
-                         WORD(channels),
-                         DWORD(rate),
-                         DWORD(rate * block),
-                         WORD(block),
-                         WORD(bits),
-                         0};
+        if (pure) {
+          auto format = av_get_packed_sample_fmt(m.c->sample_fmt);
+          if (!((format == AV_SAMPLE_FMT_S16 && bits == 16) ||
+                (format == AV_SAMPLE_FMT_S32 && (bits == 24 || bits == 32))))
+            throw L"Pure requires integer 16, 24 or 32 bit PCM";
+        }
         ComPtr<IMMDevice> d;
         auto e = enumerator();
         check(device.empty()
                   ? e->GetDefaultAudioEndpoint(eRender, eMultimedia, &d)
                   : e->GetDevice(device.c_str(), &d));
-        ComPtr<IAudioClient> a;
-        check(d->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
-                          (void **)a.GetAddressOf()));
-        if (pure && a->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &fmt,
-                                         nullptr) != S_OK)
-          throw L"Exclusive source format rejected by device";
-        check(a->Initialize(pure ? AUDCLNT_SHAREMODE_EXCLUSIVE
-                                 : AUDCLNT_SHAREMODE_SHARED,
-                            pure ? 0
-                                 : AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
-                                       AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
-                            1000000, 0, &fmt, nullptr));
-        UINT32 size;
-        check(a->GetBufferSize(&size));
-        ComPtr<IAudioRenderClient> render;
-        check(a->GetService(IID_PPV_ARGS(&render)));
+        endpoint::Stream stream;
+        stream.open(d.Get(), rate, channels, bits, pure);
+        auto &a = stream.client;
+        auto &render = stream.render;
+        auto size = stream.size;
+        if (size > cap)
+          throw L"Device buffer exceeds ring capacity";
         ring.resize(cap * block);
         signal =
             wide(m.c->codec->name) + L"  ·  " + to_wstring(m.rate) +
@@ -305,6 +303,8 @@ struct Player {
             CoTaskMemFree(mix);
           }
         }
+        signal += L"\nEvent buffer " + to_wstring(size) + L" frames" +
+                  (stream.extended ? L" · WAVEFORMATEXTENSIBLE" : L"");
         vector<uint64_t> boundaries(following.size());
         atomic<int> published = 0;
         ready = true;
@@ -329,13 +329,14 @@ struct Player {
                 int at = h % cap,
                     n = min({count, cap - at, int(cap - (h - tail.load()))});
                 if (!n) {
-                  Sleep(5);
+                  WaitForSingleObject(space.h, 250);
                   continue;
                 }
                 memcpy(ring.data() + at * block, data, n * block);
                 data += n * block;
                 count -= n;
                 head += n;
+                dataReady.signal();
               }
             };
             m.decode(pure, ms + offset, stop, send, rate);
@@ -360,23 +361,37 @@ struct Player {
             failure = L"Decode failed";
           }
           done = true;
+          dataReady.signal();
         });
         try {
+          endpoint::Scheduling scheduling;
           bool running = false;
+          HANDLE events[] = {control.h, stream.wake.h},
+                 initial[] = {control.h, dataReady.h};
+          uint64_t previous = 0;
           while (!stop) {
             if (paused) {
               if (running)
                 check(a->Stop());
               running = false;
-              Sleep(15);
+              WaitForSingleObject(control.h, INFINITE);
               continue;
             }
-            UINT32 pad;
-            check(a->GetCurrentPadding(&pad));
+            if (running) {
+              auto status = WaitForMultipleObjects(2, events, FALSE, 2000);
+              if (status == WAIT_OBJECT_0)
+                continue;
+              if (status != WAIT_OBJECT_0 + 1)
+                throw L"Audio device stopped responding";
+            }
             auto t = tail.load();
             bool end = done.load();
-            int avail = head.load() - t;
-            auto played = t >= pad ? t - pad : 0;
+            int avail = int(head.load() - t);
+            UINT32 pad = 0;
+            if (!pure)
+              check(a->GetCurrentPadding(&pad));
+            auto played = pure ? previous : t >= pad ? t - pad : 0;
+            previous = t;
             int track = advance.load();
             while (track < published.load() && played >= boundaries[track])
               track++;
@@ -384,39 +399,35 @@ struct Player {
                        int((played - (track ? boundaries[track - 1] : 0)) *
                            1000 / rate);
             advance = track;
-            if (end && !avail && !pad)
+            if (end && !avail && !pad && played == t)
               break;
             if (!running && !end && avail < int(size)) {
-              Sleep(3);
+              WaitForMultipleObjects(2, initial, FALSE, INFINITE);
               continue;
             }
-            if (running && !pad && !end)
+            if (running && !end &&
+                ((pure && avail < int(size)) || (!pure && !pad)))
               ++drops;
             int n = min(int(size - pad), avail);
-            if (n) {
+            int requested = pure ? int(size) : n;
+            if (requested) {
               BYTE *out;
-              check(render->GetBuffer(n, &out));
-              int at = t % cap, k = min(n, cap - at);
-              memcpy(out, ring.data() + at * block, k * block);
-              memcpy(out + k * block, ring.data(), (n - k) * block);
-              if (!pure) {
-                float g = volume.load() / 100.f;
-                for (int i = 0; i < n * 2; i++)
-                  ((float *)out)[i] = clamp(((float *)out)[i] * g, -1.f, 1.f);
-              }
-              check(render->ReleaseBuffer(n, 0));
+              check(render->GetBuffer(requested, &out));
+              endpoint::packet(out, ring.data(), cap, t % cap, n, requested,
+                               block, pure, volume.load());
+              check(render->ReleaseBuffer(requested, 0));
               tail += n;
+              space.signal();
             }
-
             if (!running) {
               check(a->Start());
               running = true;
             }
-            Sleep(4);
           }
           a->Stop();
         } catch (...) {
           stop = true;
+          space.signal();
           producer.join();
           throw;
         }

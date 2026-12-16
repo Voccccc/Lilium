@@ -2,6 +2,26 @@
 #include <cstdio>
 int wmain(int argc, wchar_t **argv) {
   try {
+    for (int bits : {16, 24, 32})
+      for (int channels : {1, 2}) {
+        int block = channels * bits / 8;
+        auto fmt = endpoint::format(44100, channels, bits, true, true);
+        if (fmt.Format.nBlockAlign != block ||
+            fmt.Samples.wValidBitsPerSample != bits ||
+            fmt.Format.nAvgBytesPerSec != 44100 * block)
+          return 20;
+        vector<BYTE> ring(31 * block), out(32 * block);
+        for (int i = 0; i < ring.size(); ++i)
+          ring[i] = BYTE(i * 17);
+        for (int at = 0; at < 31; at++) {
+          endpoint::packet(out.data(), ring.data(), 31, at, 31, 32, block, true,
+                           0);
+          for (int j = 0; j < 32 * block; j++)
+            if (out[j] !=
+                (j >= 31 * block ? 0 : ring[(j + at * block) % ring.size()]))
+              return 21;
+        }
+      }
     vector<int16_t> samples(88200);
     for (int i = 0; i < 88200; i++)
       samples[i] = i * 37;

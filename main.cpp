@@ -188,7 +188,7 @@ void chooseRow() {
 }
 void toggle() {
   if (active) {
-    player.paused = !player.paused;
+    player.pause(!player.paused);
     if (player.paused)
       KillTimer(win, 1);
     else

@@ -8,3 +8,13 @@
     Transitions 5
     Sort 100k ms 16
     Filter and sort ms 62 hits 3664
+## 11 Use event-driven WASAPI and verify lossless packet copies
+    Init through first frame (ms after wWinMain) 78
+    Idle working set KiB 18800
+    Elapsed seconds 6.188
+    Sampled playback peak KiB 28828
+    CPU % of 8 logical CPUs 0.820641
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 31
+    Filter and sort ms 63 hits 3664
