@@ -19,7 +19,7 @@ The player stores the index, preferences and queue under %LOCALAPPDATA%\Lilium. 
 
 ## Sound
 
-Click **Acoustics** below the player. Restore adds upper harmonics where treble appears limited. Clarity emphasizes presence. Depth boosts bass. Balance gently levels the signal. ReplayGain reads track gain tags. The equalizer adjusts one frequency band. Drag its sliders, or select the number to type a value. Pure bypasses every effect, retaining the saved settings. Switching processing during playback can briefly interrupt audio.
+Click **Acoustics** below the player. Restore adds upper harmonics where treble appears limited. Clarity emphasizes presence. Depth boosts bass. Balance gently levels the signal. ReplayGain reads track gain tags. The equalizer adjusts one frequency band. Drag its sliders, or select the number to type a value. Pure bypasses every effect, retaining the saved settings. Clarity, Depth, Balance and EQ crossfade during playback. Switching Restore or ReplayGain can briefly interrupt audio.
 
 ## Keyboard
 

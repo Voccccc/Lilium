@@ -128,3 +128,13 @@
     Transitions 5
     Sort 100k ms 16.9559
     Filter and sort ms 53.5146 hits 3664
+## 21 Verify menu navigation and test extracted Windows package
+    Init through first frame (ms after wWinMain) 109
+    Idle working set KiB 19096
+    Elapsed seconds 6.172
+    Sampled playback peak KiB 29100
+    CPU % of 8 logical CPUs 0.949348
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 17.1054
+    Filter and sort ms 58.4506 hits 3664

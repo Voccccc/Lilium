@@ -1269,11 +1269,57 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     MessageBox(win, L"Unable to initialize local database", L"Lilium", MB_OK);
     return 1;
   }
+  int smokeResult = 0;
   bool connected = desktop::connect(win);
   ShowWindow(win, show);
   if (W(args) == L"--smoke") {
     ofstream("session-status.txt")
         << (connected ? "Windows session registered" : "Media keys fallback");
+    auto verify = [&] {
+      Bitmap bitmap(1040, 700);
+      Graphics graphics(&bitmap);
+      auto render = [&] { paint(graphics, 1040, 700); };
+      render();
+      SendMessage(win, WM_KEYDOWN, 'A', 0);
+      render();
+      if (panel != View::Sound || entries.size() != 6 ||
+          IsWindowVisible(searchBox))
+        return 20;
+      auto index = find_if(hits.begin(), hits.end(), [](const auto &h) {
+        return h.name.starts_with(L"Depth ");
+      });
+      if (index == hits.end())
+        return 21;
+      bool before = effects.depth;
+      focusControl(int(index - hits.begin()), true);
+      if (before == effects.depth)
+        return 22;
+      effects.depth = before;
+      invokeOption(5);
+      render();
+      if (panel != View::Equalizer)
+        return 23;
+      if (count_if(hits.begin(), hits.end(), [](const auto &h) {
+            return h.role == ROLE_SYSTEM_SLIDER && h.parameterIndex;
+          }) != 3)
+        return 24;
+      SendMessage(win, WM_KEYDOWN, VK_ESCAPE, 0);
+      render();
+      if (panel != View::Sound)
+        return 25;
+      SendMessage(win, WM_KEYDOWN, VK_ESCAPE, 0);
+      render();
+      if (panel != View::Library)
+        return 26;
+      SendMessage(win, WM_KEYDOWN, '5', 0);
+      render();
+      if (panel != View::Playlists)
+        return 27;
+      openPanel(View::Library);
+      render();
+      return 0;
+    };
+    smokeResult = verify();
     SendMessage(win, WM_KEYDOWN, '2', 0);
     SendMessage(win, WM_KEYDOWN, '1', 0);
     PostMessage(win, WM_CLOSE, 0, 0);
@@ -1311,5 +1357,5 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   DeleteObject(font);
   GdiplusShutdown(token);
   CoUninitialize();
-  return 0;
+  return smokeResult;
 }
