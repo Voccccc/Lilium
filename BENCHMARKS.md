@@ -18,3 +18,13 @@
     Transitions 5
     Sort 100k ms 31
     Filter and sort ms 63 hits 3664
+## 12 Add dedicated sound, settings, signal and playlist views
+    Init through first frame (ms after wWinMain) 94
+    Idle working set KiB 19020
+    Elapsed seconds 6.125
+    Sampled playback peak KiB 29020
+    CPU % of 8 logical CPUs 0.797194
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 15
+    Filter and sort ms 63 hits 3664

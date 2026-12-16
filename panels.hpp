@@ -1,0 +1,274 @@
+enum class View {
+  Library,
+  Settings,
+  Sound,
+  Equalizer,
+  Playlists,
+  Outputs,
+  Path,
+  Files
+};
+View panel = View::Library;
+int panelFocus = -1, panelTop = 0, panelVisible = 1;
+struct Option {
+  W name, detail;
+  int value;
+  function<void()> action;
+};
+vector<Option> entries;
+Devices outputs;
+vector<pair<W, W>> saved;
+void openPanel(View p) {
+  if (compact && p != View::Library) {
+    compact = false;
+    SetWindowPos(win, nullptr, 0, 0, 1060 * dpi, 740 * dpi,
+                 SWP_NOMOVE | SWP_NOZORDER);
+  }
+  panel = p;
+  panelTop = 0;
+  panelFocus = -1;
+  if (p == View::Settings || p == View::Outputs)
+    outputs = devices();
+  if (p == View::Playlists) {
+    saved.clear();
+    prefs.sql("SELECT name,term FROM smart ORDER BY name COLLATE NOCASE", {},
+              [](auto r) { saved.emplace_back(r[0], r[1]); });
+  }
+  SetFocus(win);
+  ShowWindow(searchBox, p == View::Library && !compact ? SW_SHOW : SW_HIDE);
+  redraw();
+}
+void settings() {
+  openPanel(panel == View::Settings ? View::Library : View::Settings);
+}
+void backPanel() {
+  openPanel(panel == View::Equalizer ? View::Sound
+            : panel == View::Files || panel == View::Path ||
+                    panel == View::Outputs || panel == View::Sound
+                ? View::Settings
+                : View::Library);
+}
+void reconfigure() {
+  if (active) {
+    bool paused = player.paused;
+    play(current, player.position);
+    if (paused)
+      player.pause(true);
+  }
+  redraw();
+}
+void togglePure() {
+  if (!pure &&
+      MessageBox(
+          win,
+          L"Pure sends audio at its original level and bypasses volume and "
+          L"sound effects. Lower your hardware volume before continuing.",
+          L"Use exclusive output?", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK)
+    return;
+  pure = !pure;
+  reconfigure();
+}
+W number(float x) {
+  wchar_t b[30];
+  swprintf(b, 30, L"%.2g", x);
+  if (x >= 100)
+    return to_wstring(int(x));
+  return b;
+}
+W buildOptions() {
+  entries.clear();
+  auto row = [](W name, W detail, function<void()> fn, int value = -1) {
+    entries.push_back({name, detail, value, fn});
+  };
+  auto go = [&](W name, W detail, View p) {
+    row(name, detail, [p] { openPanel(p); });
+  };
+  auto flag = [&](W name, W detail, bool *value) {
+    row(
+        name, detail,
+        [value] {
+          *value = !*value;
+          if (!pure)
+            reconfigure();
+          else
+            redraw();
+        },
+        *value);
+  };
+  switch (panel) {
+  case View::Settings: {
+    W currentOutput = L"Disconnected";
+    for (auto &[id, name] : outputs)
+      if (id == device)
+        currentOutput = name;
+    go(L"Lilium Acoustics",
+       pure ? L"Bypassed in Pure mode" : L"Tone, bass and listening levels",
+       View::Sound);
+    go(L"Audio output", currentOutput, View::Outputs);
+    row(L"Pure mode", L"Exclusive playback at the original level", togglePure,
+        pure);
+    go(L"Signal path", L"Inspect the current audio stream", View::Path);
+    go(L"Music library", L"Folders, cover art and tags", View::Files);
+    go(L"Playlists", L"Saved searches and queue files", View::Playlists);
+    row(
+        L"Light appearance", L"Use a lighter library background",
+        [] {
+          light = !light;
+          InvalidateRect(searchBox, nullptr, TRUE);
+          redraw();
+        },
+        light);
+    return L"Settings";
+  }
+  case View::Files:
+    row(L"Watch a folder", L"Keep music in this folder up to date", folder);
+    row(
+        L"Online artwork", L"Look up releases with MusicBrainz",
+        [] {
+          online = !online;
+          if (current >= 0)
+            artwork(now());
+          redraw();
+        },
+        online);
+    row(L"Choose artwork", L"Set a cover for the current track", [] {
+      if (current < 0) {
+        MessageBox(win, L"Choose a track first.", L"Artwork", MB_OK);
+        return;
+      }
+      auto p = picker(true);
+      if (!p.empty()) {
+        prefs.sql("REPLACE INTO covers VALUES(?,?)", {now().path, p});
+        artwork(now());
+      }
+    });
+    row(L"Edit track", L"Change the selected track’s details",
+        [] { editTags(false); });
+    row(L"Edit matching tracks",
+        to_wstring(rows.size()) + L" results in the current view",
+        [] { editTags(true); });
+    return L"Music library";
+  case View::Outputs:
+    for (auto &[id, name] : outputs)
+      row(
+          name,
+          id.empty() ? L"Follow Windows playback settings" : L"Use this device",
+          [key = id] {
+            device = key;
+            reconfigure();
+            openPanel(View::Settings);
+          },
+          device == id);
+    return L"Audio output";
+  case View::Sound:
+    flag(L"Restore", L"Bring out delicate high notes", &effects.restore);
+    flag(L"Clarity", L"Give vocals a little more presence", &effects.clarity);
+    flag(L"Depth", L"Add warmth and weight to bass", &effects.depth);
+    flag(L"Balance", L"Smooth out changes in loudness", &effects.balance);
+    flag(L"ReplayGain", L"Use the level stored in each track", &effects.replay);
+    go(L"Equalizer",
+       effects.eq ? number(effects.frequency) + L" Hz   ·   " +
+                        number(effects.gain) + L" dB"
+                  : L"Fine-tune a frequency range",
+       View::Equalizer);
+    return L"Lilium Acoustics";
+  case View::Equalizer: {
+    flag(L"Equalizer", L"Apply your custom tone settings", &effects.eq);
+    auto param = [&](W name, W desc, float *value, float lo, float hi, W unit) {
+      row(name + L"    " + number(*value) + unit, desc, [=] {
+        auto text = ask(name + L"   (" + number(lo) + L" to " + number(hi) +
+                            unit + L")",
+                        number(*value));
+        if (text.empty())
+          return;
+        wchar_t *end;
+        float v = wcstof(text.c_str(), &end);
+        if (*end || !(v >= lo && v <= hi)) {
+          MessageBox(win, L"Enter a number within the shown range.",
+                     name.c_str(), MB_OK);
+          return;
+        }
+        *value = v;
+        effects.eq = true;
+        if (!pure)
+          reconfigure();
+        redraw();
+      });
+    };
+    param(L"Frequency", L"Choose which notes to adjust", &effects.frequency, 20,
+          20000, L" Hz");
+    param(L"Gain", L"Cut or boost the selected range", &effects.gain, -24, 24,
+          L" dB");
+    param(L"Width (Q)", L"Lower values affect a wider range", &effects.q, .1,
+          20, L"");
+    row(L"Reset", L"Return to a flat response", [] {
+      effects.eq = false;
+      effects.frequency = 1000;
+      effects.q = 1;
+      effects.gain = 0;
+      if (!pure)
+        reconfigure();
+      redraw();
+    });
+    return L"Equalizer";
+  }
+  case View::Playlists:
+    row(L"Open a playlist", L"Add M3U, M3U8 or CUE tracks to the queue", [] {
+      auto file = picker();
+      if (!file.empty()) {
+        add(file);
+        openPanel(View::Library);
+      }
+    });
+    row(L"Save queue", to_wstring(queueList.size()) + L" tracks   ·   M3U8",
+        exportList);
+    row(L"Save current search", query.empty() ? L"All music" : query, [] {
+      auto name = ask(L"Name this smart playlist");
+      if (!name.empty()) {
+        prefs.sql("REPLACE INTO smart VALUES(?,?)", {name, query});
+        openPanel(View::Playlists);
+      }
+    });
+    for (auto &[name, term] : saved)
+      row(name, term.empty() ? L"All music" : term, [key = term] {
+        drill.reset();
+        page = 0;
+        SetWindowText(searchBox, key.c_str());
+        filterRows();
+        openPanel(View::Library);
+      });
+    return L"Playlists";
+  case View::Path: {
+    if (!active || !player.ready) {
+      row(L"No active stream",
+          notice.empty() ? L"Play a track to see its signal path" : notice, {},
+          -2);
+      return L"Signal path";
+    }
+    W text = player.signal;
+    while (!text.empty()) {
+      auto pos = text.find(L'\n');
+      row(text.substr(0, pos), L"", {}, -2);
+      if (pos == W::npos)
+        break;
+      text.erase(0, pos + 1);
+    }
+    row(pure ? L"Direct PCM" : L"Windows shared output",
+        pure ? L"Device output has not been measured"
+             : L"Windows may change the signal",
+        {}, -2);
+    row(L"Buffer starvation",
+        to_wstring(player.drops.load()) + L" observations", {}, -2);
+    return L"Signal path";
+  }
+  default:
+    return {};
+  }
+}
+void invokeOption(int index) {
+  if (index >= 0 && index < int(entries.size())) {
+    auto f = entries[index].action;
+    if (f)
+      f();
+  }
+}

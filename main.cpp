@@ -243,127 +243,7 @@ void folder() {
     CoTaskMemFree(path);
   }
 }
-void settings() {
-  HMENU menu = CreatePopupMenu();
-  auto list = devices();
-  auto item = [&](int id, W text, bool on = false) {
-    AppendMenu(menu, on ? MF_CHECKED : 0, id, text.c_str());
-  };
-  HMENU fxMenu = CreatePopupMenu();
-  auto fxItem = [&](int i, W label, bool enabled) {
-    AppendMenu(fxMenu, enabled ? MF_CHECKED : 0, i, label.c_str());
-  };
-  fxItem(12, L"Restore · treble and upsampling", effects.restore);
-  fxItem(13, L"Clarity · presence", effects.clarity);
-  fxItem(14, L"Depth · bass", effects.depth);
-  fxItem(15, L"Balance · loudness", effects.balance);
-  fxItem(16, L"Track ReplayGain", effects.replay);
-  fxItem(17, L"Parametric EQ", effects.eq);
-  fxItem(18, L"Adjust frequency, Q and gain…", false);
-  AppendMenu(menu, MF_POPUP, (UINT_PTR)fxMenu,
-             pure ? L"Acoustics · bypassed" : L"Lilium Acoustics");
-  item(8, L"Save queue as M3U8…");
-  item(9, L"Save search as smart playlist…");
-  item(10, L"Edit selected library tags…");
-  item(11, L"Edit tags for all results…");
-  vector<W> smart;
-  prefs.sql("SELECT name,term FROM smart", {}, [&](auto r) {
-    smart.push_back(r[1]);
-    item(999 + smart.size(), L"Play list · " + r[0]);
-  });
-  item(5, L"Watch music folder…");
-  item(6, L"Online covers via MusicBrainz release ID", online);
-  item(7, L"Choose current artwork…");
-  item(1, L"Light appearance", light);
-  item(2, L"Pure · WASAPI exclusive", pure);
-  item(3, L"Signal path");
-  item(4, L"Compact player", compact);
-  AppendMenu(menu, MF_SEPARATOR, 0, nullptr);
-  int id = 20;
-  for (auto &[key, name] : list)
-    item(id++, name, device == key);
-  POINT p;
-  GetCursorPos(&p);
-  int result = TrackPopupMenu(menu, TPM_RETURNCMD, p.x, p.y, 0, win, nullptr);
-  DestroyMenu(menu);
-  if (result >= 1000) {
-    page = 0;
-    SetWindowText(searchBox, smart.at(result - 1000).c_str());
-    filterRows();
-    return;
-  }
-  if (result >= 12 && result <= 18) {
-    bool *flags[] = {&effects.restore, &effects.clarity, &effects.depth,
-                     &effects.balance, &effects.replay,  &effects.eq};
-    if (result == 18) {
-      auto value =
-          ask(L"Frequency (Hz), Q, gain (dB) separated by spaces",
-              to_wstring(effects.frequency) + L" " + to_wstring(effects.q) +
-                  L" " + to_wstring(effects.gain));
-      float hz, q, db;
-      if (swscanf(value.c_str(), L"%f %f %f", &hz, &q, &db) != 3 ||
-          !(hz >= 20 && hz <= 20000 && q >= .1 && q <= 20 && db >= -24 &&
-            db <= 24))
-        return;
-      effects.frequency = hz;
-      effects.q = q;
-      effects.gain = db;
-      effects.eq = true;
-    } else
-      *flags[result - 12] = !*flags[result - 12];
-    if (active && !pure)
-      play(current, player.position);
-    redraw();
-    return;
-  }
-  if (result == 8)
-    exportList();
-  if (result == 9) {
-    auto name = ask(L"Name this smart playlist");
-    if (!name.empty())
-      prefs.sql("REPLACE INTO smart VALUES(?,?)", {name, query});
-  }
-  if (result == 10 || result == 11)
-    editTags(result == 11);
-  if (result == 5)
-    folder();
-  if (result == 6) {
-    online = !online;
-    if (current >= 0)
-      artwork(now());
-  }
-  if (result == 7 && current >= 0) {
-    auto p = picker(true);
-    if (!p.empty()) {
-      prefs.sql("REPLACE INTO covers VALUES(?,?)", {now().path, p});
-      artwork(now());
-    }
-  }
-  if (result == 1) {
-    light = !light;
-    InvalidateRect(searchBox, nullptr, TRUE);
-  }
-  if (result == 2)
-    pure = !pure;
-  if (result == 3)
-    MessageBox(win,
-               player.ready
-                   ? (player.signal + L"\nBuffer starvation observations: " +
-                      to_wstring(player.drops.load()))
-                         .c_str()
-                   : L"No output stream",
-               L"Signal path", MB_OK);
-  if (result == 4) {
-    compact = !compact;
-    SetWindowPos(win, nullptr, 0, 0, (compact ? 410 : 1060) * dpi,
-                 (compact ? 650 : 740) * dpi, SWP_NOMOVE | SWP_NOZORDER);
-  }
-  if (result >= 20)
-    device = list[result - 20].first;
-  if (active && (result == 2 || result >= 20))
-    play(current, player.position);
-  redraw();
-}
+#include "panels.hpp"
 struct Hit {
   RectF box;
   function<void(float)> fn;
@@ -457,7 +337,63 @@ void paint(Graphics &g, float w, float h) {
     hit(a - 21, b - 21, 42, 42, fn);
     label(glyph, a - 22, b, 44, size, c, true, false, true);
   };
-  if (!compact) {
+  if (!compact && panel != View::Library) {
+    auto title = buildOptions();
+    icon(36, 38, L"\xE72B", 18, accent, backPanel);
+    label(title, 68, 38, left - 128, 24, ink, false, true);
+    icon(left - 35, 38, L"\xE711", 15, sub, [] { openPanel(View::Library); });
+    bool sound = panel == View::Sound || panel == View::Equalizer;
+    float start = sound ? 151 : 84;
+    if (sound) {
+      for (int j = 0; j < 17; j++) {
+        Pen curve(Color(70, 169, 112, 240), 1.f);
+        g.DrawBezier(&curve, 26.f, 104.f + j * .5f, left * .37f, 44.f + j * 5,
+                     left * .57f, 168.f - j * 6, left - 26, 89.f + j * 1.3f);
+      }
+      label(pure ? L"Pure mode is on. Your settings are saved and bypassed."
+                 : L"Shape the sound to suit your music.",
+            25, 131, left - 50, 13, pure ? accent : sub);
+    }
+    int count = entries.size();
+    float rowHeight = clamp((h - start - 20) / max(count, 1), 59.f, 80.f);
+    panelVisible = max(1, int((h - start - 10) / rowHeight));
+    panelTop = clamp(panelTop, 0, max(0, count - panelVisible));
+    Pen line(Color(35, 161, 146, 192));
+    for (int j = 0; j < panelVisible && j + panelTop < count; ++j) {
+      int i = j + panelTop;
+      auto &o = entries[i];
+      float top = start + j * rowHeight, mid = top + rowHeight / 2;
+      g.DrawLine(&line, 28.f, top, left - 28, top);
+      if (o.action)
+        hit(14, top, left - 28, rowHeight, [i] { invokeOption(i); });
+      if (i == panelFocus) {
+        Pen focus(accent, 2);
+        g.DrawLine(&focus, 18.f, mid - 16, 18.f, mid + 16);
+      }
+      float room = left - (o.value == -2 ? 56 : 117);
+      label(o.name, 30, o.detail.empty() ? mid : mid - 11, room,
+            o.value == -2 ? 14 : 17, ink, false, o.value != -2);
+      label(o.detail, 30, mid + 13, room, 13, sub);
+      if (o.value >= 0) {
+        Color c = o.value ? accent
+                  : light ? Color(195, 189, 207)
+                          : Color(79, 72, 95);
+        Pen rail(c, 22);
+        rail.SetStartCap(LineCapRound);
+        rail.SetEndCap(LineCapRound);
+        g.DrawLine(&rail, left - 61, mid, left - 41, mid);
+        SolidBrush knob(o.value && !light ? bg : white);
+        g.FillEllipse(&knob, left - (o.value ? 49 : 69), mid - 8, 16.f, 16.f);
+      } else if (o.value == -1)
+        label(L"\xE76C", left - 64, mid, 34, 14, sub, true, false, true);
+    }
+    if (count > panelVisible) {
+      Pen indicator(accent, 3);
+      g.DrawLine(&indicator, left - 7, start + (h - start) * panelTop / count,
+                 left - 7,
+                 start + (h - start) * (panelTop + panelVisible) / count);
+    }
+  } else if (!compact) {
     lily(g, 42, 37, 31, accent);
     if (drill) {
       hit(64, 12, left - 218, 50, [] {
@@ -470,19 +406,23 @@ void paint(Graphics &g, float w, float h) {
       label(L"Lilium", 68, 36, 145, 25, ink, false, true);
     hit(left - 146, 14, 126, 44, [] { add(picker()); });
     label(L"＋  Add music", left - 146, 36, 126, 15, accent, true, true);
-    W tabs[] = {L"Tracks", L"Albums", L"Artists", L"Queue"};
-    for (int i = 0; i < 4; i++) {
-      float a = 24 + i * (left - 48) / 4;
-      hit(a, 74, (left - 48) / 4, 42, [i] {
+    W tabs[] = {L"Tracks", L"Albums", L"Artists", L"Queue", L"Playlists"};
+    for (int i = 0; i < 5; i++) {
+      float a = 24 + i * (left - 48) / 5;
+      hit(a, 74, (left - 48) / 5, 42, [i] {
+        if (i == 4) {
+          openPanel(View::Playlists);
+          return;
+        }
         drill.reset();
         page = i;
         filterRows();
       });
-      label(tabs[i], a, 94, (left - 48) / 4, 15, i == page ? accent : sub, true,
-            i == page);
+      label(tabs[i], a, 94, (left - 48) / 5, left < 460 ? 13 : 15,
+            i == page ? accent : sub, true, i == page);
       if (i == page) {
         SolidBrush mark(accent);
-        g.FillRectangle(&mark, a + 14, 114.f, (left - 48) / 4 - 28, 2.f);
+        g.FillRectangle(&mark, a + 14, 114.f, (left - 48) / 5 - 28, 2.f);
       }
     }
     label(L"\xE721", 26, 148, 32, 17, sub, true, false, true);
@@ -542,6 +482,7 @@ void paint(Graphics &g, float w, float h) {
         true);
   icon(w - 33, 33, L"\xE713", 19, white, settings);
   icon(left + 33, 33, L"\xE8A7", 17, white, [] {
+    openPanel(View::Library);
     compact = !compact;
     SetWindowPos(win, nullptr, 0, 0, (compact ? 410 : 1060) * dpi,
                  (compact ? 650 : 740) * dpi, SWP_NOMOVE | SWP_NOZORDER);
@@ -625,7 +566,18 @@ void paint(Graphics &g, float w, float h) {
            play(current, player.position);
          redraw();
        });
-  label(pure ? L"PURE" : L"WASAPI", x - 113, h - 27, 83, 11, soft, true, true);
+  hit(x - 142, h - 46, 128, 37, [] { openPanel(View::Sound); });
+  for (int i = 0; i < 5; i++) {
+    float half[] = {3, 6, 9, 5, 3};
+    Pen level(white, 1.8f);
+    g.DrawLine(&level, x - 128 + i * 4, h - 27 - half[i], x - 128 + i * 4,
+               h - 27 + half[i]);
+  }
+  label(L"Acoustics", x - 105, h - 27, 86, 13, white, true, true);
+  if (pure) {
+    label(L"PURE", x + 16, h - 27, 106, 12, soft, true, true);
+    hit(x + 16, h - 45, 106, 35, [] { openPanel(View::Path); });
+  }
   if (!pure)
     bar(x - 14, h - 27, 115, player.volume / 100.f, [](float f) {
       player.volume = int(f * 100);
@@ -714,7 +666,8 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   }
   case WM_SIZE:
     if (searchBox) {
-      ShowWindow(searchBox, compact ? SW_HIDE : SW_SHOW);
+      ShowWindow(searchBox,
+                 compact || panel != View::Library ? SW_HIDE : SW_SHOW);
       MoveWindow(searchBox, 62 * dpi, 136 * dpi,
                  (w - clamp(w * .44f, 370.f, 600.f) - 180) * dpi, 26 * dpi,
                  TRUE);
@@ -775,6 +728,11 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return 0;
   }
   case WM_MOUSEWHEEL:
+    if (panel != View::Library) {
+      panelTop = max(0, panelTop - GET_WHEEL_DELTA_WPARAM(wp) / 120);
+      redraw();
+      return 0;
+    }
     scrollRow = clamp(scrollRow - 3 * GET_WHEEL_DELTA_WPARAM(wp) / 120, 0,
                       max(0, int(rows.size()) - visible));
     redraw();
@@ -793,6 +751,8 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     break;
   case WM_CONTEXTMENU: {
+    if (panel != View::Library)
+      return 0;
     HMENU menu = CreatePopupMenu();
     AppendMenu(menu, 0, 1, L"Append to queue");
     if (page == 3) {
@@ -817,6 +777,29 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return 0;
   }
   case WM_KEYDOWN:
+    if (wp == 'A') {
+      openPanel(View::Sound);
+      return 0;
+    }
+    if (wp == '5') {
+      openPanel(View::Playlists);
+      return 0;
+    }
+    if (panel != View::Library) {
+      if (wp == VK_ESCAPE || wp == VK_BACK)
+        backPanel();
+      else if (wp == VK_RETURN || wp == VK_SPACE)
+        invokeOption(panelFocus);
+      else if (wp == VK_DOWN || wp == VK_UP || wp == VK_TAB) {
+        panelFocus = clamp(panelFocus + (wp == VK_UP ? -1 : 1), 0,
+                           max(0, int(entries.size()) - 1));
+        panelTop =
+            clamp(panelTop, max(0, panelFocus - panelVisible + 1), panelFocus);
+        redraw();
+      } else if (wp == 'S')
+        settings();
+      return 0;
+    }
     if (wp == VK_ESCAPE && drill) {
       drill.reset();
       filterRows();
@@ -998,7 +981,22 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     }
     CLSID png;
     CLSIDFromString(L"{557CF406-1A04-11D3-9A73-0000F81EF32E}", &png);
-    return bmp.Save(L"preview.png", &png, nullptr);
+    if (bmp.Save(L"preview.png", &png, nullptr) != Ok)
+      return 1;
+    for (auto p : {View::Sound, View::Settings, View::Equalizer}) {
+      panel = p;
+      light = p == View::Settings;
+      {
+        Graphics g(&bmp);
+        paint(g, 1040, 700);
+      }
+      if (bmp.Save(p == View::Sound      ? L"sound.png"
+                   : p == View::Settings ? L"settings.png"
+                                         : L"eq.png",
+                   &png, nullptr) != Ok)
+        return 2;
+    }
+    return 0;
   }
   try {
     wchar_t base[MAX_PATH];
