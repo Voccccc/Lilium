@@ -208,6 +208,10 @@ inline Devices devices() {
   return v;
 }
 struct Player {
+#ifdef LILIUM_PACKET_TEST
+  vector<BYTE> observed;
+  size_t recorded = 0;
+#endif
   atomic_bool ready = false, stop = false, paused = false, done = false,
               finished = false;
   atomic<int> position = 0, volume = 90, drops = 0;
@@ -459,6 +463,16 @@ struct Player {
               endpoint::packet(out, ring.data(), cap, t % cap, n, requested,
                                block, pure, volume.load(),
                                pure ? nullptr : &live);
+#ifdef LILIUM_PACKET_TEST
+              // Verification build only. Reserve storage before starting the
+              // stream.
+              if (pure) {
+                size_t nbytes = size_t(requested) * block;
+                if (recorded + nbytes <= observed.size())
+                  memcpy(observed.data() + recorded, out, nbytes);
+                recorded += nbytes;
+              }
+#endif
               check(render->ReleaseBuffer(requested, 0));
               tail += n;
               space.signal();

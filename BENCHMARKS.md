@@ -158,3 +158,20 @@
     Transitions 5
     Sort 100k ms 38.3551
     Filter and sort ms 74.3116 hits 3664
+## Exclusive packet verification
+    44100 Hz 16-bit 110387 source frames exact, 1613 frames of trailing digital zero
+    48000 Hz 16-bit 120137 source frames exact, 1783 frames of trailing digital zero
+    44100 Hz 24-bit 110387 source frames exact, 1613 frames of trailing digital zero
+    48000 Hz 24-bit 120137 source frames exact, 1783 frames of trailing digital zero
+    44100 Hz 32-bit unsupported or unavailable: Pure rejected: no exact device format for this PCM stream
+    48000 Hz 32-bit unsupported or unavailable: Pure rejected: no exact device format for this PCM stream
+## 23 Compare nonzero PCM at the exclusive WASAPI packet boundary
+    Init through first frame (ms after wWinMain) 94
+    Idle working set KiB 19228
+    Elapsed seconds 6.141
+    Sampled playback peak KiB 29476
+    CPU % of 8 logical CPUs 0.890531
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 42.049
+    Filter and sort ms 69.8201 hits 3664
