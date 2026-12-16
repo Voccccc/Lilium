@@ -68,3 +68,13 @@
     Transitions 5
     Sort 100k ms 10.7139
     Filter and sort ms 43.8592 hits 3664
+## 17 Expose native accessibility names and keyboard focus for player actions
+    Init through first frame (ms after wWinMain) 78
+    Idle working set KiB 19068
+    Elapsed seconds 6.359
+    Sampled playback peak KiB 29176
+    CPU % of 8 logical CPUs 0.70643
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 14.423
+    Filter and sort ms 60.9719 hits 3664

@@ -2,6 +2,7 @@
 #include "windows_session.hpp"
 #include <gdiplus.h>
 #include <map>
+#include <oleacc.h>
 #include <optional>
 #include <random>
 #include <shlobj.h>
@@ -262,9 +263,12 @@ void folder() {
 struct Hit {
   RectF box;
   function<void(float)> fn;
+  W name;
+  long role = ROLE_SYSTEM_PUSHBUTTON;
 };
 vector<Hit> hits;
 int hot = -1;
+#include "access.hpp"
 void lily(Graphics &g, float x, float y, float size, Color ink) {
   auto state = g.Save();
   g.TranslateTransform(x, y);
@@ -350,6 +354,15 @@ void paint(Graphics &g, float w, float h) {
   auto icon = [&](float a, float b, W glyph, float size, Color c,
                   function<void()> fn) {
     hit(a - 21, b - 21, 42, 42, fn);
+    hits.back().name = glyph == L"\xE72B"   ? L"Back"
+                       : glyph == L"\xE711" ? L"Close"
+                       : glyph == L"\xE713" ? L"Settings"
+                       : glyph == L"\xE8A7" ? L"Toggle compact player"
+                       : glyph == L"\xE8B1"
+                           ? (shuffleOn ? L"Shuffle on" : L"Shuffle off")
+                           : (repeatMode == 2 ? L"Repeat song"
+                              : repeatMode    ? L"Repeat queue"
+                                              : L"Repeat off");
     label(glyph, a - 22, b, 44, size, c, true, false, true);
   };
   if (!compact && panel != View::Library) {
@@ -381,6 +394,11 @@ void paint(Graphics &g, float w, float h) {
       g.DrawLine(&line, 28.f, top, left - 28, top);
       if (o.action)
         hit(14, top, left - 28, rowHeight, [i] { invokeOption(i); });
+      if (o.action)
+        hits.back().name = o.name + L" " + o.detail +
+                           (o.value == 1   ? L" On"
+                            : o.value == 0 ? L" Off"
+                                           : L"");
       if (i == panelFocus) {
         Pen focus(accent, 2);
         g.DrawLine(&focus, 18.f, mid - 16, 18.f, mid + 16);
@@ -415,11 +433,13 @@ void paint(Graphics &g, float w, float h) {
         drill.reset();
         filterRows();
       });
+      hits.back().name = L"Back to results";
       label(L"‹  " + (drill->empty() ? W(L"Unknown") : *drill), 68, 36,
             left - 222, 18, ink, false, true);
     } else
       label(L"Lilium", 68, 36, 145, 25, ink, false, true);
     hit(left - 146, 14, 126, 44, [] { add(picker()); });
+    hits.back().name = L"Add music";
     label(L"＋  Add music", left - 146, 36, 126, 15, accent, true, true);
     W tabs[] = {L"Tracks", L"Albums", L"Artists", L"Queue", L"Playlists"};
     for (int i = 0; i < 5; i++) {
@@ -433,6 +453,7 @@ void paint(Graphics &g, float w, float h) {
         page = i;
         filterRows();
       });
+      hits.back().name = tabs[i];
       label(tabs[i], a, 94, (left - 48) / 5, left < 460 ? 13 : 15,
             i == page ? accent : sub, true, i == page);
       if (i == page) {
@@ -446,6 +467,8 @@ void paint(Graphics &g, float w, float h) {
         descending = !descending;
         filterRows();
       });
+    if (page != 3)
+      hits.back().name = L"Reverse sorting";
     label(
         to_wstring(rows.size()) +
             (grouped() ? (page == 1 ? L" albums" : L" artists") : L" tracks") +
@@ -479,6 +502,8 @@ void paint(Graphics &g, float w, float h) {
         selected = i;
         redraw();
       });
+      hits.back().role = ROLE_SYSTEM_LISTITEM;
+      hits.back().name = grouped() ? groupKey(t) : t.title + L" " + details(t);
       label(playing ? L"♫" : to_wstring(i + 1), 12, y + 30, 45, 14,
             playing ? accent : sub, true);
       label(!drill && page == 1 ? (t.album.empty() ? L"Unknown album" : t.album)
@@ -546,7 +571,10 @@ void paint(Graphics &g, float w, float h) {
     g.DrawLine(&progress, a, y, end, y);
     SolidBrush dot(white);
     g.FillEllipse(&dot, end - 4, y - 4, 8.f, 8.f);
-    hits.push_back({RectF(a, y - 10, len, 20), fn});
+    hits.push_back({RectF(a, y - 10, len, 20), fn,
+                    len == 115 ? L"Volume " + to_wstring(player.volume.load())
+                               : L"Seek " + stamp(player.position),
+                    ROLE_SYSTEM_SLIDER});
   };
   float y = h - 145;
   bar(left + 40, y, right - 80,
@@ -557,9 +585,11 @@ void paint(Graphics &g, float w, float h) {
   y = h - 86;
   transport(g, x, y, active && !player.paused, hot == int(hits.size()));
   hits.push_back({RectF(x - 33, y - 33, 66, 66), [](float) { toggle(); }});
+  hits.back().name = active && !player.paused ? L"Pause" : L"Play";
   for (int direction : {-1, 1}) {
     float center = x + direction * 79;
     hit(center - 22, y - 22, 44, 44, [direction] { nextSong(direction); });
+    hits.back().name = direction == 1 ? L"Next track" : L"Previous track";
     SolidBrush ink(white);
     PointF tri[] = {{center - 8 * direction, y - 9},
                     {center + 5 * direction, y},
@@ -582,6 +612,7 @@ void paint(Graphics &g, float w, float h) {
          redraw();
        });
   hit(x - 142, h - 46, 128, 37, [] { openPanel(View::Sound); });
+  hits.back().name = L"Lilium Acoustics";
   for (int i = 0; i < 5; i++) {
     float half[] = {3, 6, 9, 5, 3};
     Pen level(white, 1.8f);
@@ -592,12 +623,19 @@ void paint(Graphics &g, float w, float h) {
   if (pure) {
     label(L"PURE", x + 16, h - 27, 106, 12, soft, true, true);
     hit(x + 16, h - 45, 106, 35, [] { openPanel(View::Path); });
+    hits.back().name = L"Signal path";
   }
   if (!pure)
     bar(x - 14, h - 27, 115, player.volume / 100.f, [](float f) {
       player.volume = int(f * 100);
       redraw();
     });
+  if (keyboard >= 0 && keyboard < int(hits.size())) {
+    Pen focus(accent, 2);
+    auto b = hits[keyboard].box;
+    b.Inflate(-2, -2);
+    g.DrawRectangle(&focus, b);
+  }
 }
 // Only the clock and scrubber change between playback events.
 void progress(Graphics &g, float w, float h) {
@@ -639,6 +677,17 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   float w = r.right / dpi, h = r.bottom / dpi;
   float a = GET_X_LPARAM(lp) / dpi, b = GET_Y_LPARAM(lp) / dpi;
   switch (msg) {
+  case WM_GETOBJECT:
+    if (LONG(lp) == OBJID_CLIENT && win && !hits.empty()) {
+      auto obj = new Accessible(hwnd);
+      auto result = LresultFromObject(IID_IAccessible, wp, obj);
+      obj->Release();
+      return result;
+    }
+    break;
+  case accessInvoke:
+    focusControl(int(wp), lp != 0);
+    return 0;
   case indexed + 2:
     MessageBox(win,
                wp ? (to_wstring(wp) +
@@ -741,6 +790,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   }
   case WM_LBUTTONDOWN:
   case WM_LBUTTONDBLCLK: {
+    keyboard = -1;
     SetFocus(win);
     int i = locate(a, b);
     if (i >= 0) {
@@ -752,6 +802,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return 0;
   }
   case WM_MOUSEWHEEL:
+    keyboard = -1;
     if (panel != View::Library) {
       panelTop = max(0, panelTop - GET_WHEEL_DELTA_WPARAM(wp) / 120);
       redraw();
@@ -829,6 +880,34 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return 0;
   }
   case WM_KEYDOWN:
+    if (wp == VK_TAB && !hits.empty()) {
+      int n = hits.size();
+      int i = GetKeyState(VK_SHIFT) & 0x8000
+                  ? (keyboard <= 0 ? n - 1 : keyboard - 1)
+                  : (keyboard + 1) % n;
+      focusControl(i, false);
+      return 0;
+    }
+    if (keyboard >= 0 && keyboard < int(hits.size())) {
+      if (wp == VK_RETURN || wp == VK_SPACE) {
+        focusControl(keyboard, true);
+        return 0;
+      }
+      if (hits[keyboard].role == ROLE_SYSTEM_SLIDER &&
+          (wp == VK_LEFT || wp == VK_RIGHT)) {
+        int delta = wp == VK_LEFT ? -1 : 1;
+        if (hits[keyboard].box.Width == 115)
+          player.volume = clamp(player.volume.load() + 5 * delta, 0, 100);
+        else if (current >= 0)
+          play(current, clamp(player.position.load() + 5000 * delta, 0,
+                              max(0, now().duration - 1)));
+        redraw();
+        return 0;
+      }
+      keyboard = -1;
+      redraw();
+    }
+
     if (wp == 'A') {
       openPanel(View::Sound);
       return 0;
@@ -1043,6 +1122,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     }
     CLSID png;
     CLSIDFromString(L"{557CF406-1A04-11D3-9A73-0000F81EF32E}", &png);
+    for (auto &hit : hits)
+      if (hit.name.empty())
+        return 18;
     if (bmp.Save(L"preview.png", &png, nullptr) != Ok)
       return 1;
     for (auto p : {View::Sound, View::Settings, View::Equalizer}) {
@@ -1094,7 +1176,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   MSG msg;
   while (GetMessage(&msg, nullptr, 0, 0) > 0) {
     if (msg.hwnd == searchBox && msg.message == WM_KEYDOWN &&
-        msg.wParam == VK_ESCAPE)
+        (msg.wParam == VK_TAB || msg.wParam == VK_RETURN ||
+         msg.wParam == VK_ESCAPE))
       SetFocus(win);
     else {
       TranslateMessage(&msg);
