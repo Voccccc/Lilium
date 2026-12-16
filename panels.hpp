@@ -52,8 +52,11 @@ void reconfigure() {
   if (active) {
     bool paused = player.paused;
     play(current, player.position);
-    if (paused)
+    if (paused) {
       player.pause(true);
+      desktop::update(now().title, now().artist, false);
+      KillTimer(win, 1);
+    }
   }
   redraw();
 }
@@ -245,7 +248,7 @@ W buildOptions() {
           -2);
       return L"Signal path";
     }
-    W text = player.signal;
+    W text = player.description();
     while (!text.empty()) {
       auto pos = text.find(L'\n');
       row(text.substr(0, pos), L"", {}, -2);

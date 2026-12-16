@@ -90,14 +90,19 @@ inline int benchmark(ULONGLONG start) {
       library.push_back({id, L"Title " + id, L"Artist " + to_wstring(i % 300),
                          L"Album " + to_wstring(i % 15000), 240000});
     }
-    begin = GetTickCount64();
+    auto timer = chrono::steady_clock::now();
     filterRows();
-    log << "Sort 100k ms " << GetTickCount64() - begin << endl;
+    log << "Sort 100k ms "
+        << chrono::duration<double, milli>(chrono::steady_clock::now() - timer)
+               .count()
+        << endl;
     query = L"artist 24";
-    begin = GetTickCount64();
+    timer = chrono::steady_clock::now();
     filterRows();
-    log << "Filter and sort ms " << GetTickCount64() - begin << " hits "
-        << rows.size() << endl;
+    log << "Filter and sort ms "
+        << chrono::duration<double, milli>(chrono::steady_clock::now() - timer)
+               .count()
+        << " hits " << rows.size() << endl;
     return rows.size() ? 0 : 5;
   } catch (...) {
     return 6;

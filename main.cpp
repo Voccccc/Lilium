@@ -99,14 +99,26 @@ void play(int i, int ms = 0) {
   desktop::update(song.title, song.artist, true);
   firstTrack = current;
   vector<W> following;
-  if (!shuffleOn && repeatMode != 2 && !song.segment)
-    for (int j = current + 1; j < int(queueList.size()) &&
-                              !queueList[j].segment && j <= current + 128;
-         j++)
-      following.push_back(queueList[j].path);
-  player.play(song.path, device, pure, ms, song.offset,
-              song.offset || song.segment ? song.duration : 0,
-              std::move(following), effects);
+  vector<int> marks;
+  int length = song.segment ? song.duration : 0;
+  if (!shuffleOn && repeatMode != 2) {
+    for (int j = current + 1; j < int(queueList.size()); j++) {
+      auto &next = queueList[j];
+      if (song.segment) {
+        if (!next.segment || next.path != song.path ||
+            next.offset != song.offset + length)
+          break;
+        marks.push_back(length);
+        length += next.duration;
+      } else {
+        if (next.segment)
+          break;
+        following.push_back(next.path);
+      }
+    }
+  }
+  player.play(song.path, device, pure, ms, song.offset, length,
+              std::move(following), effects, std::move(marks));
   active = true;
   SetTimer(win, 1, 200, nullptr);
   redraw();

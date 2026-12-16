@@ -216,6 +216,17 @@ struct Player {
   thread worker;
   atomic<int> advance = 0;
   W signal, error;
+  vector<W> codecs;
+  W description() const {
+    if (!ready)
+      return {};
+    auto i = advance.load();
+    auto pos = signal.find(L"\n");
+    return i > 0 && i <= int(codecs.size()) && !codecs[i - 1].empty() &&
+                   pos != W::npos
+               ? codecs[i - 1] + signal.substr(pos)
+               : signal;
+  }
   endpoint::Event control, space, dataReady;
   void pause(bool value) {
     paused = value;
@@ -230,7 +241,8 @@ struct Player {
       worker.join();
   }
   void play(W file, W device, bool pure, int ms, int offset = 0, int limit = 0,
-            vector<W> following = {}, acoustics::Settings fx = {}) {
+            vector<W> following = {}, acoustics::Settings fx = {},
+            vector<int> cueMarks = {}) {
     cancel();
     stop = paused = done = finished = false;
     position = ms;
@@ -238,6 +250,8 @@ struct Player {
     advance = 0;
     ready = false;
     signal.clear();
+    codecs.clear();
+    codecs.resize(following.size() + cueMarks.size());
     error.clear();
     worker = thread([=, this] {
       CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -305,8 +319,12 @@ struct Player {
         }
         signal += L"\nEvent buffer " + to_wstring(size) + L" frames" +
                   (stream.extended ? L" · WAVEFORMATEXTENSIBLE" : L"");
-        vector<uint64_t> boundaries(following.size());
+        vector<uint64_t> boundaries(following.size() + cueMarks.size());
         atomic<int> published = 0;
+        for (int mark : cueMarks) {
+          boundaries[published.load()] = uint64_t(mark - ms) * rate / 1000;
+          ++published;
+        }
         ready = true;
         W failure;
         thread producer([&] {
@@ -345,11 +363,23 @@ struct Player {
                 break;
               Media other;
               other.open(path);
-              if (other.rate != m.rate || (!pure && fx.replay) ||
-                  other.bits != m.bits || other.ch != m.ch ||
-                  other.c->sample_fmt != m.c->sample_fmt ||
-                  other.c->codec_id != m.c->codec_id)
+              if (other.rate != m.rate ||
+                  (pure && (other.bits != m.bits || other.ch != m.ch ||
+                            av_get_packed_sample_fmt(other.c->sample_fmt) !=
+                                av_get_packed_sample_fmt(m.c->sample_fmt))) ||
+                  (!pure && fx.replay &&
+                   other.tag("REPLAYGAIN_TRACK_GAIN").empty() !=
+                       m.tag("REPLAYGAIN_TRACK_GAIN").empty()))
                 break;
+              if (!pure && fx.replay) {
+                config.replayDb =
+                    _wtof(other.tag("REPLAYGAIN_TRACK_GAIN").c_str());
+                dsp = acoustics::Processor(rate, config);
+              }
+              codecs[published.load()] =
+                  wide(other.c->codec->name) + L"  ·  " +
+                  to_wstring(other.rate) + L" Hz  ·  " + to_wstring(other.ch) +
+                  L" ch " + wide(av_get_sample_fmt_name(other.c->sample_fmt));
               boundaries[published.load()] = head.load();
               ++published;
               other.decode(pure, 0, stop, send, rate);

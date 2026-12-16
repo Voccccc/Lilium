@@ -48,3 +48,13 @@
     Transitions 5
     Sort 100k ms 0
     Filter and sort ms 47 hits 3664
+## 15 Preserve stream continuity across CUE boundaries and compatible codecs
+    Init through first frame (ms after wWinMain) 62
+    Idle working set KiB 19020
+    Elapsed seconds 6.391
+    Sampled playback peak KiB 29224
+    CPU % of 8 logical CPUs 0.702893
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 11.1434
+    Filter and sort ms 41.2881 hits 3664
