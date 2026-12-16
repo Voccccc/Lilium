@@ -1,0 +1,10 @@
+## 10 Center vector transport icons and verify four DPI scales
+    Init through first frame (ms after wWinMain) 78
+    Idle working set KiB 18832
+    Elapsed seconds 6.141
+    Sampled playback peak KiB 28844
+    CPU % of 8 logical CPUs 0.699703
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 16
+    Filter and sort ms 62 hits 3664

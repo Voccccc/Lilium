@@ -401,6 +401,19 @@ W details(const Track &t) {
   return (t.artist.empty() ? L"Unknown artist" : t.artist) + W(L"   ·   ") +
          (t.album.empty() ? type : t.album);
 }
+void transport(Graphics &g, float x, float y, bool playing, bool hover) {
+  SolidBrush fill(Color(hover ? 255 : 235, 255, 250, 255)),
+      ink(Color(69, 34, 113));
+  g.FillEllipse(&fill, x - 33, y - 33, 66.f, 66.f);
+  if (playing) {
+    for (float dx : {-9.f, 4.f})
+      g.FillRectangle(&ink, x + dx, y - 11, 5.f, 22.f);
+  } else {
+    // Center the triangle by its centroid, independent of font metrics.
+    PointF triangle[] = {{x - 7, y - 13}, {x + 14, y}, {x - 7, y + 13}};
+    g.FillPolygon(&ink, triangle, 3);
+  }
+}
 void paint(Graphics &g, float w, float h) {
   hits.clear();
   g.SetSmoothingMode(SmoothingModeAntiAlias);
@@ -586,12 +599,19 @@ void paint(Graphics &g, float w, float h) {
   label(stamp(player.position), left + 39, y + 19, 60, 12, soft);
   label(stamp(song.duration), w - 84, y + 19, 55, 12, soft, true);
   y = h - 86;
-  Pen border(white, 2);
-  g.DrawEllipse(&border, x - 33, y - 33, 66.f, 66.f);
-  icon(x, y, active && !player.paused ? L"\xE769" : L"\xE768", 26, white,
-       toggle);
-  icon(x - 79, y, L"\xE892", 22, white, [] { nextSong(-1); });
-  icon(x + 79, y, L"\xE893", 22, white, [] { nextSong(1); });
+  transport(g, x, y, active && !player.paused, hot == int(hits.size()));
+  hits.push_back({RectF(x - 33, y - 33, 66, 66), [](float) { toggle(); }});
+  for (int direction : {-1, 1}) {
+    float center = x + direction * 79;
+    hit(center - 22, y - 22, 44, 44, [direction] { nextSong(direction); });
+    SolidBrush ink(white);
+    PointF tri[] = {{center - 8 * direction, y - 9},
+                    {center + 5 * direction, y},
+                    {center - 8 * direction, y + 9}};
+    g.FillPolygon(&ink, tri, 3);
+    g.FillRectangle(&ink, center + (direction == 1 ? 5.f : -8.f), y - 9, 3.f,
+                    18.f);
+  }
   icon(x - 144, y, L"\xE8B1", 18, shuffleOn ? white : Color(150, 132, 172), [] {
     shuffleOn = !shuffleOn;
     if (active)
@@ -727,7 +747,13 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     DragFinish(drop);
     return 0;
   }
+  case WM_MOUSELEAVE:
+    hot = -1;
+    redraw();
+    return 0;
   case WM_MOUSEMOVE: {
+    TRACKMOUSEEVENT request{sizeof(request), TME_LEAVE, hwnd, 0};
+    TrackMouseEvent(&request);
     int i = locate(a, b);
     if (i != hot) {
       hot = i;
@@ -937,6 +963,33 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   SendMessage(win, WM_SIZE, 0, 0);
   if (W(args) == L"--bench")
     return benchmark(began);
+  if (W(args) == L"--verify-controls") {
+    for (float scale : {1.f, 1.25f, 1.5f, 2.f})
+      for (bool playing : {true, false}) {
+        Bitmap image(200, 200);
+        {
+          Graphics g(&image);
+          g.SetSmoothingMode(SmoothingModeAntiAlias);
+          g.ScaleTransform(scale, scale);
+          transport(g, 100 / scale, 100 / scale, playing, false);
+        }
+        double count = 0, sx = 0, sy = 0;
+        for (int j = 65; j < 135; j++)
+          for (int i = 65; i < 135; i++) {
+            Color c;
+            image.GetPixel(i, j, &c);
+            if (c.GetA() > 200 && c.GetR() < 150) {
+              sx += i;
+              sy += j;
+              count++;
+            }
+          }
+        if (count < 130 || abs(sx / count - 100) > .8 ||
+            abs(sy / count - 100) > .8)
+          return 11;
+      }
+    return 0;
+  }
   if (W(args) == L"--preview") {
     Bitmap bmp(1040, 700);
     {
