@@ -2,7 +2,7 @@
 
 A lightweight, native music player for Windows 10 and 11 (x64). Browse your local collection, play albums and tune the sound without an account or an internet connection.
 
-[**Download Alpha 1 for Windows x64**](https://github.com/Voccccc/Lilium/releases/download/v0.2.0-alpha.1/Lilium-win64.zip) · [Testing notes](ALPHA.md) · [Releases](https://github.com/Voccccc/Lilium/releases) · [Build from source](BUILD.md)
+[**Download Alpha 2 for Windows x64**](https://github.com/Voccccc/Lilium/releases/download/v0.2.0-alpha.2/Lilium-win64.zip) · [Testing notes](ALPHA.md) · [Releases](https://github.com/Voccccc/Lilium/releases) · [Build from source](BUILD.md)
 
 ## Start listening
 
