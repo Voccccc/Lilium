@@ -78,15 +78,19 @@ void artwork(Track song) {
   }
   artCV.notify_one();
 }
+int visible = 1;
+extern int resumeMs;
 void play(int i, int ms = 0) {
   if (i < 0 || i >= int(queueList.size()))
     return;
   current = i;
+  resumeMs = 0;
   notice.clear();
   auto song = now();
   artwork(song);
   SetWindowTextW(win, (song.title + L"   •   Lilium").c_str());
-  player.play(song.path, device, pure, ms);
+  player.play(song.path, device, pure, ms, song.offset,
+              song.offset || song.segment ? song.duration : 0);
   active = true;
   SetTimer(win, 1, 200, nullptr);
   redraw();
@@ -128,6 +132,7 @@ void filterRows() {
   scrollRow = selected = 0;
   redraw();
 }
+#include "session.hpp"
 void chooseRow() {
   if (selected >= int(rows.size()))
     return;
@@ -148,7 +153,7 @@ void toggle() {
     else
       SetTimer(win, 1, 200, nullptr);
   } else if (current >= 0)
-    play(current);
+    play(current, resumeMs);
   else
     chooseRow();
   redraw();
@@ -160,12 +165,22 @@ W picker() {
   of.lpstrFile = buf.data();
   of.nMaxFile = buf.size();
   of.lpstrFilter = L"Music\0*.mp3;*.m4a;*.aac;*.wav;*.flac;*.aif;*.aiff;*.ogg;*"
-                   L".opus;*.alac\0All\0*.*\0";
+                   L".opus;*.alac;*.cue;*.m3u;*.m3u8\0All\0*.*\0";
   of.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
   return GetOpenFileName(&of) ? buf.data() : L"";
 }
 void add(W path) {
   if (!path.empty()) {
+    auto ext = lower(fs::path(path).extension().wstring());
+    if (ext == L".m3u" || ext == L".m3u8" || ext == L".cue") {
+      try {
+        loadList(path);
+      } catch (...) {
+        MessageBox(win, L"Unable to read playlist or a referenced file",
+                   L"Lilium", 0);
+      }
+      return;
+    }
     catalog.enqueue(path);
     notice = L"Indexing music…";
     redraw();
@@ -191,6 +206,15 @@ void settings() {
   auto item = [&](int id, W text, bool on = false) {
     AppendMenu(menu, on ? MF_CHECKED : 0, id, text.c_str());
   };
+  item(8, L"Save queue as M3U8…");
+  item(9, L"Save search as smart playlist…");
+  item(10, L"Edit selected library tags…");
+  item(11, L"Edit tags for all results…");
+  vector<W> smart;
+  prefs.sql("SELECT name,term FROM smart", {}, [&](auto r) {
+    smart.push_back(r[1]);
+    item(999 + smart.size(), L"Play list · " + r[0]);
+  });
   item(5, L"Watch music folder…");
   item(6, L"Online covers via MusicBrainz release ID", online);
   item(7, L"Choose current artwork…");
@@ -206,6 +230,21 @@ void settings() {
   GetCursorPos(&p);
   int result = TrackPopupMenu(menu, TPM_RETURNCMD, p.x, p.y, 0, win, nullptr);
   DestroyMenu(menu);
+  if (result >= 1000) {
+    page = 0;
+    SetWindowText(searchBox, smart.at(result - 1000).c_str());
+    filterRows();
+    return;
+  }
+  if (result == 8)
+    exportList();
+  if (result == 9) {
+    auto name = ask(L"Name this smart playlist");
+    if (!name.empty())
+      prefs.sql("REPLACE INTO smart VALUES(?,?)", {name, query});
+  }
+  if (result == 10 || result == 11)
+    editTags(result == 11);
   if (result == 5)
     folder();
   if (result == 6) {
@@ -248,7 +287,7 @@ struct Hit {
   function<void(float)> fn;
 };
 vector<Hit> hits;
-int hot = -1, visible = 1;
+int hot = -1;
 void lily(Graphics &g, float x, float y, float size, Color ink) {
   auto state = g.Save();
   g.TranslateTransform(x, y);
@@ -468,8 +507,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
   case indexed:
     try {
-      library = catalog.load();
-      filterRows();
+      reload();
       notice = wp ? L"Some paths could not be read" : L"";
     } catch (...) {
       notice = L"Index error";
@@ -560,7 +598,52 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                       max(0, int(rows.size()) - visible));
     redraw();
     return 0;
+  case WM_APPCOMMAND:
+    switch (GET_APPCOMMAND_LPARAM(lp)) {
+    case APPCOMMAND_MEDIA_PLAY_PAUSE:
+      toggle();
+      return TRUE;
+    case APPCOMMAND_MEDIA_NEXTTRACK:
+      nextSong(1);
+      return TRUE;
+    case APPCOMMAND_MEDIA_PREVIOUSTRACK:
+      nextSong(-1);
+      return TRUE;
+    }
+    break;
+  case WM_CONTEXTMENU: {
+    HMENU menu = CreatePopupMenu();
+    AppendMenu(menu, 0, 1, L"Append to queue");
+    if (page == 3) {
+      AppendMenu(menu, 0, 2, L"Remove");
+      AppendMenu(menu, 0, 3, L"Move up");
+      AppendMenu(menu, 0, 4, L"Move down");
+    } else
+      AppendMenu(menu, 0, 5, L"Edit library tags…");
+    POINT pt;
+    GetCursorPos(&pt);
+    POINT loc = pt;
+    ScreenToClient(win, &loc);
+    int idx = locate(loc.x / dpi, loc.y / dpi);
+    if (idx >= 0 && hits[idx].box.Height == 61)
+      hits[idx].fn(0);
+    int cmd = TrackPopupMenu(menu, TPM_RETURNCMD, pt.x, pt.y, 0, win, nullptr);
+    DestroyMenu(menu);
+    if (cmd == 5)
+      editTags(false);
+    else if (cmd)
+      queueEdit(cmd);
+    return 0;
+  }
   case WM_KEYDOWN:
+    if (wp == VK_DELETE && page == 3)
+      queueEdit(2);
+    if (wp == 'Q')
+      queueEdit(1);
+    if (wp >= '1' && wp <= '4') {
+      page = wp - '1';
+      filterRows();
+    }
     if (wp == VK_SPACE)
       toggle();
     if (wp == VK_RETURN)
@@ -654,9 +737,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     prefs.open(home / L"state.db");
     prefs.sql("CREATE TABLE IF NOT EXISTS covers(path TEXT PRIMARY KEY,image)");
     catalog.start(win, home / L"music.db");
-    library = catalog.load();
-    filterRows();
+    reload();
     artThread = thread(artLoop);
+    restore();
   } catch (...) {
     MessageBox(win, L"Unable to initialize local database", L"Lilium", MB_OK);
     return 1;
@@ -671,6 +754,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       TranslateMessage(&msg);
       DispatchMessage(&msg);
     }
+  }
+  try {
+    persist();
+  } catch (...) {
+    MessageBox(win, L"Session save failed", L"Lilium", 0);
   }
   player.cancel();
   {

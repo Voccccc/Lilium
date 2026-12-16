@@ -8,7 +8,8 @@
 #include <sqlite3.h>
 struct Track {
   W path, title, artist, album;
-  int duration = 0;
+  int duration = 0, offset = 0;
+  bool segment = false;
 };
 inline Track readTrack(W path) {
   Media m;

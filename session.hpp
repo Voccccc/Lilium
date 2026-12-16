@@ -1,0 +1,238 @@
+#pragma once
+#include <map>
+int resumeMs = 0;
+map<W, W> options;
+W inputValue;
+INT_PTR CALLBACK askProc(HWND h, UINT m, WPARAM w, LPARAM p) {
+  if (m == WM_INITDIALOG) {
+    SetWindowText(h, (LPCWSTR)p);
+    SetDlgItemText(h, 100, inputValue.c_str());
+    return TRUE;
+  }
+  if (m == WM_COMMAND) {
+    if (LOWORD(w) == IDOK) {
+      wchar_t text[1024];
+      GetDlgItemText(h, 100, text, 1024);
+      inputValue = text;
+      EndDialog(h, 1);
+      return TRUE;
+    }
+    if (LOWORD(w) == IDCANCEL) {
+      EndDialog(h, 0);
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+W ask(W caption, W initial = {}) {
+  inputValue = initial;
+  return DialogBoxParam(GetModuleHandle(nullptr), MAKEINTRESOURCE(101), win,
+                        askProc, (LPARAM)caption.c_str()) == 1
+             ? inputValue
+             : L"";
+}
+void restore() {
+  prefs.sql("CREATE TABLE IF NOT EXISTS options(k TEXT PRIMARY KEY,v)");
+  prefs.sql("CREATE TABLE IF NOT EXISTS "
+            "queue(path,title,artist,album,duration,offset,segment)");
+  prefs.sql("CREATE TABLE IF NOT EXISTS smart(name TEXT PRIMARY KEY,term)");
+  prefs.sql("CREATE TABLE IF NOT EXISTS edits(path TEXT PRIMARY "
+            "KEY,title,artist,album)");
+  prefs.sql("SELECT * FROM options", {}, [](auto r) { options[r[0]] = r[1]; });
+  prefs.sql("SELECT * FROM queue ORDER BY rowid", {}, [](auto r) {
+    queueList.push_back({r[0], r[1], r[2], r[3], _wtoi(r[4].c_str()),
+                         _wtoi(r[5].c_str()), bool(_wtoi(r[6].c_str()))});
+  });
+  if (options.empty())
+    return;
+  auto val = [](W k) { return _wtoi(options[k].c_str()); };
+  device = options[L"device"];
+  pure = val(L"pure");
+  light = val(L"light");
+  online = val(L"online");
+  shuffleOn = val(L"shuffle");
+  repeatMode = val(L"repeat");
+  player.volume = val(L"volume");
+  current = val(L"track");
+  if (current < 0 || current >= int(queueList.size()))
+    current = -1;
+  if (current >= 0) {
+    resumeMs = val(L"position");
+    player.position = resumeMs;
+    artwork(now());
+  }
+}
+void persist() {
+  options[L"device"] = device;
+  options[L"pure"] = to_wstring(pure);
+  options[L"online"] = to_wstring(online);
+  options[L"light"] = to_wstring(light);
+  options[L"shuffle"] = to_wstring(shuffleOn);
+  options[L"repeat"] = to_wstring(repeatMode);
+  options[L"volume"] = to_wstring(player.volume.load());
+  options[L"track"] = to_wstring(current);
+  options[L"position"] = to_wstring(active ? player.position.load() : resumeMs);
+  prefs.sql("BEGIN");
+  for (auto &[k, v] : options)
+    prefs.sql("REPLACE INTO options VALUES(?,?)", {k, v});
+  prefs.sql("DELETE FROM queue");
+  for (auto &t : queueList)
+    prefs.sql("INSERT INTO queue VALUES(?,?,?,?,?,?,?)",
+              {t.path, t.title, t.artist, t.album, to_wstring(t.duration),
+               to_wstring(t.offset), to_wstring(t.segment)});
+  prefs.sql("COMMIT");
+}
+void reload() {
+  library = catalog.load();
+  map<W, Track *> lookup;
+  for (auto &t : library)
+    lookup[t.path] = &t;
+  prefs.sql("SELECT * FROM edits", {}, [&](auto r) {
+    if (auto t = lookup[r[0]]) {
+      t->title = r[1];
+      t->artist = r[2];
+      t->album = r[3];
+    }
+  });
+  filterRows();
+}
+void editTags(bool batch) {
+  if (page == 3 || selected >= int(rows.size()))
+    return;
+  auto &t = library[rows[selected]];
+  W title = batch ? L"" : ask(L"Library title", t.title),
+    artist = ask(batch ? L"Artist for all matching tracks" : L"Library artist",
+                 batch ? L"" : t.artist),
+    album = ask(batch ? L"Album for all matching tracks" : L"Library album",
+                batch ? L"" : t.album);
+  if (title.empty() && artist.empty() && album.empty())
+    return;
+  prefs.sql("BEGIN");
+  for (int i : rows) {
+    auto &v = library[i];
+    if (!batch && i != rows[selected])
+      continue;
+    prefs.sql("REPLACE INTO edits VALUES(?,?,?,?)",
+              {v.path, title.empty() ? v.title : title,
+               artist.empty() ? v.artist : artist,
+               album.empty() ? v.album : album});
+  }
+  prefs.sql("COMMIT");
+  reload();
+}
+void loadList(fs::path path) {
+  ifstream f(path);
+  string raw;
+  vector<Track> list;
+  Track file;
+  W title;
+  bool cue = lower(path.extension().wstring()) == L".cue";
+  while (getline(f, raw)) {
+    if (raw.starts_with("\xef\xbb\xbf"))
+      raw.erase(0, 3);
+    if (!raw.empty() && raw.back() == '\r')
+      raw.pop_back();
+    auto line = wide(raw);
+    line.erase(0, line.find_first_not_of(L" \t"));
+    if (line.empty() || line[0] == '#')
+      continue;
+    auto read = [&](W name) {
+      auto p = (path.parent_path() / name).lexically_normal();
+      if (!fs::is_regular_file(p))
+        throw 1;
+      return readTrack(p);
+    };
+    if (!cue) {
+      list.push_back(read(line));
+      continue;
+    }
+    auto quoted = [&] {
+      auto a = line.find('"'), b = line.rfind('"');
+      return line.substr(a + 1, b - a - 1);
+    };
+    if (line.starts_with(L"FILE "))
+      file = read(quoted());
+    if (line.starts_with(L"TITLE "))
+      title = quoted();
+    int m, s, frame;
+    if (swscanf(line.c_str(), L"INDEX 01 %d:%d:%d", &m, &s, &frame) == 3) {
+      int start = (m * 60 + s) * 1000 + frame * 1000 / 75;
+      if (file.path.empty() || start >= file.duration || start < 0)
+        throw 1;
+      if (!list.empty() && list.back().path == file.path) {
+        if (start <= list.back().offset)
+          throw 1;
+        list.back().duration = start - list.back().offset;
+      }
+      Track t = file;
+      t.segment = true;
+      t.offset = start;
+      t.duration -= start;
+      if (!title.empty())
+        t.title = title;
+      list.push_back(t);
+    }
+  }
+  if (list.empty())
+    throw 1;
+  queueList.insert(queueList.end(), list.begin(), list.end());
+  page = 3;
+  SetWindowText(searchBox, L"");
+  filterRows();
+}
+void exportList() {
+  wchar_t path[32768] = L"Lilium.m3u8";
+  OPENFILENAME of{sizeof(of)};
+  of.hwndOwner = win;
+  of.lpstrFile = path;
+  of.nMaxFile = 32768;
+  of.lpstrDefExt = L"m3u8";
+  of.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
+  if (GetSaveFileName(&of)) {
+    ofstream f(fs::path(path), ios::binary);
+    f << "#EXTM3U\n";
+    for (auto &t : queueList)
+      f << utf(t.path) << "\n";
+    if (!f)
+      throw 1;
+  }
+}
+void queueEdit(int cmd) {
+  if (selected >= int(rows.size()))
+    return;
+  int i = rows[selected];
+  if (cmd == 1) {
+    queueList.push_back(source()[i]);
+  } else if (page == 3) {
+    if (cmd == 2) {
+      if (i == current) {
+        player.cancel();
+        active = false;
+        KillTimer(win, 1);
+        current = -1;
+        resumeMs = player.position = 0;
+        cover.reset();
+        ++artGeneration;
+      } else if (current > i)
+        --current;
+      queueList.erase(queueList.begin() + i);
+    } else {
+      int j = i + (cmd == 3 ? -1 : 1);
+      if (j < 0 || j >= int(queueList.size()))
+        return;
+      swap(queueList[i], queueList[j]);
+      if (current == i)
+        current = j;
+      else if (current == j)
+        current = i;
+    }
+  }
+  auto old = selected;
+  filterRows();
+  selected = clamp(old + (cmd == 3   ? -1
+                          : cmd == 4 ? 1
+                                     : 0),
+                   0, max(0, int(rows.size()) - 1));
+  scrollRow = max(0, selected - visible + 1);
+  redraw();
+}

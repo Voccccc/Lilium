@@ -197,7 +197,8 @@ struct Player {
     if (worker.joinable())
       worker.join();
   }
-  void play(W file, W device, bool pure, int ms) {
+  void play(W file, W device, bool pure, int ms, int offset = 0,
+            int limit = 0) {
     cancel();
     stop = paused = done = finished = false;
     position = ms;
@@ -255,7 +256,13 @@ struct Player {
         W failure;
         thread producer([&] {
           try {
-            m.decode(pure, ms, stop, [&](BYTE *data, int count) {
+            int64_t remaining =
+                limit ? int64_t(limit - ms) * rate / 1000 : INT64_MAX;
+            m.decode(pure, ms + offset, stop, [&](BYTE *data, int count) {
+              if (remaining <= 0)
+                throw 0;
+              count = int(min<int64_t>(count, remaining));
+              remaining -= count;
               while (count && !stop) {
                 auto h = head.load();
                 int at = h % cap,
@@ -270,6 +277,7 @@ struct Player {
                 head += n;
               }
             });
+          } catch (int) {
           } catch (const wchar_t *msg) {
             failure = msg;
           } catch (...) {
