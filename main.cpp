@@ -167,7 +167,7 @@ void toggle() {
     chooseRow();
   redraw();
 }
-W picker() {
+W picker(bool picture = false) {
   vector<wchar_t> buf(32768);
   OPENFILENAME of{sizeof(of)};
   of.hwndOwner = win;
@@ -175,6 +175,8 @@ W picker() {
   of.nMaxFile = buf.size();
   of.lpstrFilter = L"Music\0*.mp3;*.m4a;*.aac;*.wav;*.flac;*.aif;*.aiff;*.ogg;*"
                    L".opus;*.alac;*.cue;*.m3u;*.m3u8\0All\0*.*\0";
+  if (picture)
+    of.lpstrFilter = L"Album artwork\0*.png;*.jpg;*.jpeg;*.bmp\0";
   of.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
   return GetOpenFileName(&of) ? buf.data() : L"";
 }
@@ -299,14 +301,16 @@ void settings() {
       artwork(now());
   }
   if (result == 7 && current >= 0) {
-    auto p = picker();
+    auto p = picker(true);
     if (!p.empty()) {
       prefs.sql("REPLACE INTO covers VALUES(?,?)", {now().path, p});
       artwork(now());
     }
   }
-  if (result == 1)
+  if (result == 1) {
     light = !light;
+    InvalidateRect(searchBox, nullptr, TRUE);
+  }
   if (result == 2)
     pure = !pure;
   if (result == 3)
@@ -356,6 +360,14 @@ void lily(Graphics &g, float x, float y, float size, Color ink) {
   bud.AddBezier(0, 6, 0, -11, 18, -22, 0, -52);
   g.FillPath(&fill, &bud);
   g.Restore(state);
+}
+W details(const Track &t) {
+  W type = fs::path(t.path).extension().wstring();
+  if (!type.empty())
+    type.erase(0, 1);
+  CharUpperBuff(type.data(), type.size());
+  return (t.artist.empty() ? L"Unknown artist" : t.artist) + W(L"   ·   ") +
+         (t.album.empty() ? type : t.album);
 }
 void paint(Graphics &g, float w, float h) {
   hits.clear();
@@ -450,12 +462,12 @@ void paint(Graphics &g, float w, float h) {
       });
       label(playing ? L"♫" : to_wstring(i + 1), 12, y + 30, 45, 14,
             playing ? accent : sub, true);
-      label(page == 1   ? t.album
-            : page == 2 ? t.artist
+      label(page == 1   ? (t.album.empty() ? L"Unknown album" : t.album)
+            : page == 2 ? (t.artist.empty() ? L"Unknown artist" : t.artist)
                         : t.title,
             65, y + 19, left - 143, 16, playing ? accent : ink, false, true);
-      label(page == 0 || page == 3 ? t.artist + L"   ·   " + t.album : t.title,
-            65, y + 42, left - 143, 13, sub);
+      label(page == 0 || page == 3 ? details(t) : t.title, 65, y + 42,
+            left - 143, 13, sub);
       label(stamp(t.duration), left - 78, y + 30, 65, 13, sub, true);
     }
   }
@@ -464,7 +476,8 @@ void paint(Graphics &g, float w, float h) {
   icon(w - 33, 33, L"\xE713", 19, white, settings);
   icon(left + 33, 33, L"\xE8A7", 17, white, [] {
     compact = !compact;
-    SendMessage(win, WM_SIZE, 0, 0);
+    SetWindowPos(win, nullptr, 0, 0, (compact ? 410 : 1060) * dpi,
+                 (compact ? 650 : 740) * dpi, SWP_NOMOVE | SWP_NOZORDER);
   });
   float side = min(right - 88, h - 319), top = 66 + (h - 319 - side) * .4f;
   RectF art(x - side / 2, top, side, side);
@@ -498,7 +511,7 @@ void paint(Graphics &g, float w, float h) {
         white, true, true);
   label(!notice.empty() ? notice
         : current < 0   ? L"Choose a track to begin"
-                        : song.artist,
+                        : details(song),
         left + 10, mid + 31, right - 20, 15, soft, true);
   auto bar = [&](float a, float y, float len, float value,
                  function<void(float)> fn) {
@@ -543,6 +556,34 @@ void paint(Graphics &g, float w, float h) {
       redraw();
     });
 }
+// Only the clock and scrubber change between playback events.
+void progress(Graphics &g, float w, float h) {
+  float right = compact ? w : clamp(w * .44f, 370.f, 600.f), left = w - right,
+        y = h - 145;
+  g.SetSmoothingMode(SmoothingModeAntiAlias);
+  g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+  LinearGradientBrush glow(PointF(left, 0), PointF(w, h), tint,
+                           Color(23, 14, 44));
+  g.FillRectangle(&glow, left + 25, y - 9, right - 50, 18.f);
+  g.FillRectangle(&glow, left + 30, y + 9, 78.f, 23.f);
+  int length = current < 0 ? 0 : queueList[current].duration;
+  float start = left + 40,
+        end =
+            start +
+            (right - 80) *
+                (length ? clamp(float(player.position) / length, 0.f, 1.f) : 0);
+  Pen track(Color(80, 255, 255, 255), 2), played(Color(255, 255, 255), 2);
+  g.DrawLine(&track, start, y, w - 40, y);
+  g.DrawLine(&played, start, y, end, y);
+  SolidBrush white(Color(255, 255, 255)), soft(Color(211, 198, 231));
+  g.FillEllipse(&white, end - 4, y - 4, 8.f, 8.f);
+  Font font(L"Segoe UI", 12, FontStyleRegular, UnitPixel);
+  StringFormat fmt;
+  fmt.SetLineAlignment(StringAlignmentCenter);
+  g.DrawString(stamp(player.position).c_str(), -1, &font,
+               RectF(left + 39, y + 7, 64, 24), &fmt, &soft);
+}
+unique_ptr<Bitmap> back;
 int locate(float a, float b) {
   for (int i = 0; i < int(hits.size()); i++)
     if (hits[i].box.Contains(a, b))
@@ -587,6 +628,14 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     ((MINMAXINFO *)lp)->ptMinTrackSize = {LONG((compact ? 365 : 790) * dpi),
                                           LONG(600 * dpi)};
     return 0;
+  case WM_DPICHANGED: {
+    dpi = HIWORD(wp) / 96.f;
+    auto bounds = (RECT *)lp;
+    SetWindowPos(win, nullptr, bounds->left, bounds->top,
+                 bounds->right - bounds->left, bounds->bottom - bounds->top,
+                 SWP_NOZORDER);
+    return 0;
+  }
   case WM_SIZE:
     if (searchBox) {
       ShowWindow(searchBox, compact ? SW_HIDE : SW_SHOW);
@@ -719,6 +768,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (int i = firstTrack + player.advance.load();
         current != i && i < int(queueList.size())) {
       current = i;
+      redraw();
       artwork(now());
       SetWindowText(win, (now().title + L"   •   Lilium").c_str());
     }
@@ -730,19 +780,31 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       if (notice.empty())
         nextSong(1, true);
     }
-    redraw();
+    if (!active)
+      redraw();
+    else {
+      RECT strip{0, LONG((h - 155) * dpi), r.right, LONG((h - 112) * dpi)};
+      InvalidateRect(win, &strip, FALSE);
+    }
     return 0;
   case WM_PAINT: {
     PAINTSTRUCT ps;
     auto dc = BeginPaint(hwnd, &ps);
     if (r.right && r.bottom) {
-      Bitmap buffer(r.right, r.bottom);
+      bool full =
+          !back || back->GetWidth() != r.right || back->GetHeight() != r.bottom;
+      if (full)
+        back = make_unique<Bitmap>(r.right, r.bottom);
       {
-        Graphics g(&buffer);
+        Graphics g(back.get());
         g.ScaleTransform(dpi, dpi);
-        paint(g, w, h);
+        if (!full && ps.rcPaint.top == LONG((h - 155) * dpi) &&
+            ps.rcPaint.bottom == LONG((h - 112) * dpi))
+          progress(g, w, h);
+        else
+          paint(g, w, h);
       }
-      Graphics(dc).DrawImage(&buffer, 0, 0);
+      Graphics(dc).DrawImage(back.get(), 0, 0);
     }
     EndPaint(hwnd, &ps);
     return 0;
@@ -753,7 +815,9 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   }
   return DefWindowProc(hwnd, msg, wp, lp);
 }
+#include "benchmark.hpp"
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
+  auto began = GetTickCount64();
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   dpi = GetDpiForSystem() / 96.f;
   CoInitialize(nullptr);
@@ -778,6 +842,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   SendMessage(searchBox, 0x1501, TRUE, (LPARAM)L"Search music");
   DragAcceptFiles(win, TRUE);
   SendMessage(win, WM_SIZE, 0, 0);
+  if (W(args) == L"--bench")
+    return benchmark(began);
   if (W(args) == L"--preview") {
     Bitmap bmp(1040, 700);
     {
@@ -828,6 +894,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   artThread.join();
   incoming.reset();
   cover.reset();
+  back.reset();
   DeleteObject(font);
   GdiplusShutdown(token);
   CoUninitialize();
