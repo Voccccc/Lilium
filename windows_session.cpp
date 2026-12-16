@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "windows_session.hpp"
 // MinGW aliases BYTE and boolean. Omit the unused duplicate specialization.
 #ifdef __MINGW32__

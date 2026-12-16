@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "tags.hpp"
 int wmain(int argc, wchar_t **argv) {
   if (argc != 2)

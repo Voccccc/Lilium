@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "dsp.hpp"
 #include "live.hpp"
 #include <array>

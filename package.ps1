@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 $ErrorActionPreference='Stop'
 $dest='out/Lilium'
 New-Item -ItemType Directory -Force $dest | Out-Null
@@ -8,7 +9,7 @@ foreach($name in $runtime){
 Copy-Item codecs.ps1,LICENSE,README.md,STATUS.md,ACOUSTICS.md,BENCHMARKS.md,bootstrap.ps1 -Destination $dest
 Copy-Item deps/audio-build/COPYING.LGPLv2.1 "$dest/FFmpeg-LGPL-2.1.txt"
 Copy-Item deps/audio-build/LICENSE.md "$dest/FFmpeg-license.md"
-Copy-Item deps/taglib-2.3.2/COPYING.MPL "$dest/TagLib-MPL-1.1.txt"
+Copy-Item deps/taglib-2.3.2/COPYING.LGPL "$dest/TagLib-LGPL-2.1.txt"
 Copy-Item deps/taglib-2.3.2/AUTHORS "$dest/TagLib-authors.txt"
 Copy-Item deps/taglib-2.3.2/3rdparty/utfcpp/LICENSE "$dest/utfcpp-Boost.txt"
 Copy-Item "$(Split-Path (Get-Command clang++).Source)/../LICENSE.TXT" "$dest/LLVM.txt"
@@ -18,7 +19,7 @@ foreach($dll in $runtime | Where-Object {$_ -like '*.dll'}){
  if((Get-FileHash "$dest/$dll").Hash -ne (Get-FileHash "deps/audio-build/lib$component/$dll").Hash){throw "Unexpected codec $dll"}
 }
 # Explicit file list keeps local profiles and unrelated files out of the archive.
-$items=$runtime+@('LICENSE','README.md','STATUS.md','ACOUSTICS.md','BENCHMARKS.md','bootstrap.ps1','codecs.ps1','FFmpeg-LGPL-2.1.txt','FFmpeg-license.md','TagLib-MPL-1.1.txt','TagLib-authors.txt','utfcpp-Boost.txt','LLVM.txt','FFmpeg-build.txt')
+$items=$runtime+@('LICENSE','README.md','STATUS.md','ACOUSTICS.md','BENCHMARKS.md','bootstrap.ps1','codecs.ps1','FFmpeg-LGPL-2.1.txt','FFmpeg-license.md','TagLib-LGPL-2.1.txt','TagLib-authors.txt','utfcpp-Boost.txt','LLVM.txt','FFmpeg-build.txt')
 $archive='out/Lilium-win64-preview.zip'
 $files=$items|ForEach-Object {"Lilium/$_"}
 tar.exe -a -cf $archive -C out @files
@@ -40,5 +41,10 @@ try{
 # Corresponding source for libraries is kept separate from the portable player.
 tar.exe -a -cf out/Lilium-library-sources.zip codecs.ps1 bootstrap.ps1 deps/ffmpeg-source.tar.gz deps/taglib.tar.gz deps/sql.zip
 if($LASTEXITCODE){throw 'Library source archive failed'}
+Push-Location build
+try{
+ ./update_test.exe --install
+ if($LASTEXITCODE){throw "Upgrade test failed with $LASTEXITCODE"}
+}finally{Pop-Location}
 Get-Item $archive | Select-Object FullName,Length
 (Get-FileHash $archive).Hash

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 param([switch]$Offline)
 $ErrorActionPreference='Stop'
 New-Item -ItemType Directory -Force deps | Out-Null

@@ -27,7 +27,11 @@ The separate 60-second FLAC run measured 0.094% CPU and a sampled playback peak 
 
 ## Distribution checklist
 
-The portable Windows ZIP is unsigned. FFmpeg is built locally from the pinned upstream source with external library autodetection and networking disabled. The library archive contains that source, TagLib, SQLite and build scripts. The ZIP contains replaceable codec DLLs and license notices. Before public release, review the source and notice bundle, resolve codec and bandwidth-extension patent questions, sign the release, test on a clean Windows machine and verify the physical signal path. No public upload or claim of Sony equivalence.
+The portable Windows ZIP is unsigned. FFmpeg is built locally from the pinned upstream source with external library autodetection and networking disabled. The library archive contains that source, TagLib, SQLite and build scripts. The ZIP contains replaceable codec DLLs and license notices. Before public release, review the source and notice bundle, resolve codec and bandwidth-extension patent questions, sign the release, test on a clean Windows machine and verify the physical signal path. The GPL-3.0-only source is public on [GitHub](https://github.com/Voccccc/Lilium). No binary release has been published. No Sony equivalence is claimed.
+
+## Updates
+
+The on-demand GitHub check reached the public repository and correctly found no stable release. Offline tests cover numeric version sorting, malformed metadata, bad hashes, staged installation and rollback after file failure. A real signed release download and restart still need validation. Install from the full extracted portable package and keep backups until the upgrade is confirmed.
 
 Clarity, Depth, Balance and both EQs crossfade across 20 ms. Restore and ReplayGain can reopen playback. See ACOUSTICS.md for test limits.
 

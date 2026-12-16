@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 $ErrorActionPreference='Stop'
 cmake --build build
 if($LASTEXITCODE){throw 'Build failed'}

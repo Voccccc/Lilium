@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 $ErrorActionPreference='Stop'
 $build=Resolve-Path build
 $source=Get-ChildItem -Path build -Filter 'bench-*.db' | Sort-Object LastWriteTime -Descending | Select-Object -First 1

@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "updates.hpp"
 enum class View {
   Library,
   Settings,
+  Updates,
   Sound,
   Equalizer,
   Parametric,
@@ -106,8 +109,9 @@ void backPanel() {
   }
   openPanel(panel == View::Parametric  ? View::Equalizer
             : panel == View::Equalizer ? View::Sound
-            : panel == View::Files || panel == View::Path ||
-                    panel == View::Outputs || panel == View::Sound
+            : panel == View::Updates || panel == View::Files ||
+                    panel == View::Path || panel == View::Outputs ||
+                    panel == View::Sound
                 ? View::Settings
                 : View::Library);
 }
@@ -189,8 +193,11 @@ W buildOptions() {
           redraw();
         },
         light);
+    go(L"Software updates", W(L"Lilium ") + updates::current, View::Updates);
     return L"Settings";
   }
+  case View::Updates:
+    return L"Software updates";
   case View::Files:
     row(L"Watch a folder", L"Keep music in this folder up to date", folder);
     row(

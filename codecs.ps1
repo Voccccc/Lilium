@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 # Run from the repository root in PowerShell 7. Git Bash, LLVM-MinGW and GNU Make required.
 $ErrorActionPreference='Stop'
 $revision='ffe6cbcbb34c2e352d18ca16b998e4887354a418'

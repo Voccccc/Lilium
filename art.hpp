@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "catalog.hpp"
 #include "releases.hpp"
@@ -12,7 +13,8 @@ struct Http {
       WinHttpCloseHandle(h);
   }
 };
-inline vector<BYTE> fetch(W host, W path) {
+inline vector<BYTE> fetch(W host, W path, size_t maxBytes = 6000000,
+                          DWORD *response = nullptr) {
   Http session{WinHttpOpen(L"Lilium/0.2 (Windows desktop player)",
                            WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr,
                            0)};
@@ -27,6 +29,8 @@ inline vector<BYTE> fetch(W host, W path) {
   WinHttpQueryHeaders(req.h,
                       WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                       nullptr, &status, &len, nullptr);
+  if (response)
+    *response = status;
   if (status != 200)
     return {};
   vector<BYTE> v;
@@ -37,7 +41,7 @@ inline vector<BYTE> fetch(W host, W path) {
       return {};
     if (!n)
       break;
-    if (v.size() + n > 6000000)
+    if (v.size() + n > maxBytes)
       return {};
     v.insert(v.end(), buf, buf + n);
   }

@@ -296,3 +296,15 @@
     Transitions 5
     Sort 100k ms 30.3232
     Filter and sort ms 60.177 hits 3664
+## 31 License Lilium under GPL-3.0-only and add verified GitHub updates with rollback
+    Init through first frame (ms after wWinMain) 63
+    Idle working set KiB 14196
+    Elapsed seconds 6.313
+    Sampled playback peak KiB 22196
+    CPU % of 8 logical CPUs 0.525948
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 30.5506
+    Filter and sort ms 58.1225 hits 3664
+    Native idle 100004 tracks at 1307x878 pixels, 38228 KiB
+    Process creation through hidden native paint ms 552.909

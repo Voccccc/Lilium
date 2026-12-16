@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include "audio.hpp"
 #include "windows_session.hpp"
 #include <gdiplus.h>
@@ -370,8 +371,46 @@ void paint(Graphics &g, float w, float h) {
     icon(36, 38, L"\xE72B", 18, accent, backPanel);
     label(title, 68, 38, left - 128, 24, ink, false, true);
     icon(left - 35, 38, L"\xE711", 15, sub, [] { openPanel(View::Library); });
-    if (panel == View::Equalizer) { // Graphic equalizer shares its hit targets
-                                    // with keyboard and MSAA navigation.
+    if (panel == View::Updates) {
+      auto info = updates::copy();
+      float mid = left / 2, y = clamp(h * .31f, 155.f, 245.f);
+      for (int i = 0; i < 22; i++) {
+        Pen wave(Color(55, 168, 112, 238), 1.f);
+        g.DrawBezier(&wave, 22.f, y - 13 + i * 2, left * .38f, y + 120 - i * 6,
+                     left * .6f, y - 105 + i * 7, left - 22, y + 15 - i * 2);
+      }
+      SolidBrush disk(bg);
+      g.FillEllipse(&disk, mid - 58, y - 58, 116.f, 116.f);
+      Pen outline(Color(96, 164, 116, 223), 1.5f);
+      g.DrawEllipse(&outline, mid - 56, y - 56, 112.f, 112.f);
+      lily(g, mid, y, 64, accent);
+      label(info.title, 12, y + 101, left - 24, left < 450 ? 21 : 24, ink, true,
+            true);
+      label(info.detail, 10, y + 139, left - 20, left < 450 ? 13 : 15, sub,
+            true);
+      if (!info.button.empty()) {
+        hit(mid - 115, y + 178, 230, 46, [] { updates::act(win, writing); });
+        hits.back().name = info.button;
+        Color fill = accent;
+        Pen pill(fill, 44);
+        pill.SetStartCap(LineCapRound);
+        pill.SetEndCap(LineCapRound);
+        g.DrawLine(&pill, mid - 92, y + 201, mid + 92, y + 201);
+        label(info.button, mid - 115, y + 201, 230, 15, bg, true, true);
+      }
+      label(W(L"Installed   ·   Lilium ") + updates::current, 12, h - 78,
+            left - 24, 13, sub, true);
+      hit(mid - 115, h - 61, 230, 42, [] {
+        ShellExecuteW(win, L"open",
+                      L"https://github.com/Voccccc/Lilium/releases", nullptr,
+                      nullptr, SW_SHOWNORMAL);
+      });
+      hits.back().name = L"View GitHub releases";
+      label(L"View GitHub releases   ↗", mid - 115, h - 40, 230, 14, accent,
+            true, true);
+    } else if (panel ==
+               View::Equalizer) { // Graphic equalizer shares its hit targets
+                                  // with keyboard and MSAA navigation.
       const float margin = left < 460 ? 15 : 28, header = 99;
       label(pure ? L"Pure mode bypasses these settings." : L"Graphic EQ",
             margin, header, left - 110, pure ? 14 : 17, ink, false, !pure);
@@ -470,7 +509,8 @@ void paint(Graphics &g, float w, float h) {
       }
       int count = entries.size();
       float rowHeight =
-          clamp((h - start - 20) / max(count, 1), sound ? 54.f : 59.f, 80.f);
+          clamp((h - start - 20) / max(count, 1),
+                sound || panel == View::Settings ? 54.f : 59.f, 80.f);
       panelVisible = max(1, int((h - start - 10) / rowHeight));
       panelTop = clamp(panelTop, 0, max(0, count - panelVisible));
       Pen line(Color(35, 161, 146, 192));
@@ -582,13 +622,13 @@ void paint(Graphics &g, float w, float h) {
       });
     if (page != 3)
       hits.back().name = L"Reverse sorting";
-    label(
-        to_wstring(rows.size()) +
-            (grouped() ? (page == 1 ? L" albums" : L" artists") : L" tracks") +
-            (page == 3    ? L""
-             : descending ? L" ↓"
-                          : L" ↑"),
-        left - 112, 148, 96, 13, sub, true);
+    label(to_wstring(rows.size()) +
+              (grouped() ? (page == 1 ? L" album" : L" artist") : L" track") +
+              (rows.size() == 1 ? L"" : L"s") +
+              (page == 3    ? L""
+               : descending ? L" ↓"
+                            : L" ↑"),
+          left - 112, 148, 96, 13, sub, true);
     Pen line(Color(45, 161, 146, 192));
     g.DrawLine(&line, 26.f, 170.f, left - 26, 170.f);
     visible = max(1, int((h - 180) / 62));
@@ -1237,6 +1277,10 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     EndPaint(hwnd, &ps);
     return 0;
   }
+  case updates::message:
+    updates::finish();
+    redraw();
+    return 0;
   case WM_CLOSE:
     if (writing) {
       MessageBox(win, L"Please wait for the tag update to finish.", L"Lilium",
@@ -1253,6 +1297,10 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 #include "benchmark.hpp"
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
+  if (W(args).starts_with(L"--check-version "))
+    return W(args) == W(L"--check-version ") + updates::current ? 0 : 49;
+  if (W(args).starts_with(L"--apply-update "))
+    return updates::apply(W(args).substr(15));
   auto began = GetTickCount64();
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   dpi = GetDpiForSystem() / 96.f;
@@ -1374,7 +1422,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     effects.depth = true;
     effects.graphic = true;
     effects.bands = profiles[1];
-    for (auto p : {View::Sound, View::Settings, View::Equalizer}) {
+    for (auto p :
+         {View::Sound, View::Settings, View::Updates, View::Equalizer}) {
       panel = p;
       if (p == View::Settings)
         outputs = devices();
@@ -1384,6 +1433,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
         paint(g, 1040, 700);
       }
       if (bmp.Save(p == View::Sound      ? L"sound.png"
+                   : p == View::Updates  ? L"updates.png"
                    : p == View::Settings ? L"settings.png"
                                          : L"eq.png",
                    &png, nullptr) != Ok)
@@ -1578,6 +1628,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     exiting = true;
   }
   artCV.notify_one();
+  updates::finish();
   artThread.join();
   incoming.reset();
   cover.reset();

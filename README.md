@@ -1,9 +1,9 @@
 # Lilium
-Native Windows 10/11 x64 music player under the MIT license. In development.
+Native Windows 10/11 x64 music player licensed under the **GNU General Public License version 3 only** ([GPL-3.0-only](LICENSE)). Copyright © 2026 Lilium contributors. Distributed without warranty. In development.
 
 Run ./bootstrap.ps1, cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release, then cmake --build build. Use PowerShell 7, Git for Windows, CMake, Ninja, GNU mingw32-make and LLVM-MinGW on PATH. The bootstrap script builds the four audio DLLs locally with Git Bash. Run it in the repository root. Win32 and GDI+ avoid a GUI runtime. The visual reference is the [Xperia Z3 player](https://www.whathifi.com/sony/xperia-z3/review). No assets are reused.
 
-[TagLib 2.3.2](https://taglib.org/releases/taglib-2.3.2.tar.gz) is built unmodified under the MPL 1.1 option. Its bundled utfcpp uses the Boost Software License. The bootstrap script pins source and binary hashes. Lilium's MIT license covers original project files.
+[TagLib 2.3.2](https://taglib.org/releases/taglib-2.3.2.tar.gz) is built unmodified under the LGPL 2.1 option. Its bundled utfcpp uses the Boost Software License. The bootstrap script pins source and binary hashes. The GPL-3.0-only grant applies to original Lilium files. Third-party components retain their own terms.
 
 SQLite amalgamation is [public domain](https://sqlite.org/copyright.html). Lilium links dynamically to a file-only FFmpeg build. See codecs.ps1 for the pinned source, checksum and build flags. The larger prebuilt FFmpeg tool in deps/bin generates development fixtures only. The companion library source ZIP includes the FFmpeg, TagLib and SQLite archives. Keep the codec DLLs replaceable and include notices, source and build instructions with any distribution. Public release review remains open.
 
@@ -24,6 +24,12 @@ The player stores the index, preferences and queue under %LOCALAPPDATA%\Lilium. 
 Open **Acoustics** beside Volume. Try **Warm**, **Vocals** or **Bright** in Equalizer. **Flat** resets the ten faders. Drag a fader or focus it with Tab and use the arrow keys for 1 dB steps. Listen while dragging and double-click a band to reset it. The switch bypasses the graphic EQ and keeps your settings. Advanced opens a separate parametric band with frequency, gain and width controls.
 
 Turn on **Depth** to reveal the bass slider. Start at 5 and adjust from 0 to 10. The two channels share overload protection. Clarity adds vocal presence, Restore synthesizes high frequencies, Balance gently levels playback and ReplayGain reads track gain tags. These effects default to off. Pure bypasses all of them. Switching Restore or ReplayGain can briefly interrupt playback.
+
+## Updates
+
+Choose Settings → Software updates → Check for updates. The check contacts GitHub only when requested. If a newer stable version is available, select Download update. Choose Restart and update when ready to stop playback. Allow write access to the extracted player folder. Previous files are kept under `.lilium-{GUID}/previous` inside that folder. Preferences and library data stay in the Windows user profile.
+
+Maintainers should set `updates::current` to a strictly increasing `vMAJOR.MINOR.PATCH` before building a stable release. The [GitHub release](https://github.com/Voccccc/Lilium/releases) must use the identical tag. Attach the tested portable ZIP as `Lilium-win64.zip` with the existing Lilium directory layout and publish the corresponding source archives. The updater trusts this repository, checks GitHub's SHA-256 digest and size (32 MiB maximum), and uses Windows tar.exe. A digest from the same host does not establish publisher identity. Releases that change the runtime file list need a compatible migration.
 
 ## Keyboard
 

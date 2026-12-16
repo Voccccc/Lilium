@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #define LILIUM_PACKET_TEST
 #include "audio.hpp"
 #include <fstream>

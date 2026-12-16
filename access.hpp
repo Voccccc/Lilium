@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include <oleacc.h>
 constexpr UINT accessInvoke = WM_APP + 14;
