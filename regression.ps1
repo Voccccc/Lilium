@@ -13,6 +13,14 @@ try {
    if($LASTEXITCODE){throw "Decode comparison failed for $ext with code $LASTEXITCODE"}
    Write-Output "Passed $ext"
  }
+ # Full-range 24-bit data stays offline. Only the low-level probes go to Pure.
+ foreach($format in @('flac','alac','pcm_s24be')){
+   $file=@{flac='packed.flac';alac='packed.m4a';pcm_s24be='packed.aiff'}[$format]
+   ../deps/bin/ffmpeg.exe -nostdin -loglevel error -y -i packed.wav -c:a $format $file
+   if($LASTEXITCODE){throw "24-bit encode failed for $format"}
+   ./verify_pcm.exe packed.wav $file
+   if($LASTEXITCODE){throw "24-bit decode mismatch for $format"}
+ }
  foreach($fmt in "wav","mp3","flac","aiff","m4a","ogg","opus"){./tag_test.exe "test.$fmt";if($LASTEXITCODE){throw "Metadata test failed for $fmt"};Write-Output "Tag check $fmt passed"}
  foreach($attempt in 1,2){
   $smoke=Start-Process ./Lilium.exe -ArgumentList '--smoke' -WindowStyle Hidden -WorkingDirectory (Get-Location) -PassThru -Wait

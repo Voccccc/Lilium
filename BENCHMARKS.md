@@ -219,3 +219,26 @@
     Sort 100k ms 33.2883
     Filter and sort ms 84.3834 hits 3664
     Native idle 100004 tracks at 1307x878 pixels, 41964 KiB
+## 27 Compare full-range 24-bit lossless PCM and two-track exclusive packets
+    Init through first frame (ms after wWinMain) 110
+    Idle working set KiB 17940
+    Elapsed seconds 6.375
+    Sampled playback peak KiB 28636
+    CPU % of 8 logical CPUs 0.980392
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 42.53
+    Filter and sort ms 103.053 hits 3664
+    Native idle 100004 tracks at 1307x878 pixels, 42416 KiB
+    Exact match: 110387 frames, 197 frames of leading delay
+    44100 Hz 16-bit 220774 frames exact across two tracks, 1434 frames of trailing digital zero
+    Exact match: 120137 frames, 197 frames of leading delay
+    48000 Hz 16-bit 240274 frames exact across two tracks, 1646 frames of trailing digital zero
+    Exact match: 110387 frames, 197 frames of leading delay
+    44100 Hz 24-bit 220774 frames exact across two tracks, 1434 frames of trailing digital zero
+    Exact match: 120137 frames, 197 frames of leading delay
+    48000 Hz 24-bit 240274 frames exact across two tracks, 1646 frames of trailing digital zero
+    Exact match: 110387 frames, 197 frames of leading delay
+    44100 Hz 32-bit unsupported or unavailable: Pure rejected: no exact device format for this PCM stream
+    Exact match: 120137 frames, 197 frames of leading delay
+    48000 Hz 32-bit unsupported or unavailable: Pure rejected: no exact device format for this PCM stream

@@ -108,6 +108,8 @@ int wmain(int argc, wchar_t **argv) {
           continue;
         Player p;
         p.volume = 0;
+        // An unaligned boundary exposes any padding inserted between files.
+        raw.insert(raw.end(), decoded.begin(), decoded.end());
         p.observed.resize(raw.size() + hz * stride, 0xcd);
         acoustics::Settings fx{true, true, true, true, true, true};
         fx.graphic = true;
@@ -115,7 +117,7 @@ int wmain(int argc, wchar_t **argv) {
         fx.depthAmount = 10;
         fx.gain = 12;
         fx.replayDb = -12;
-        p.play(path, L"", true, 0, 0, 0, {}, fx);
+        p.play(path, L"", true, 0, 0, 0, {path}, fx);
         for (int i = 0; i < 700 && !p.finished; ++i)
           Sleep(10);
         p.cancel();
@@ -124,7 +126,7 @@ int wmain(int argc, wchar_t **argv) {
           printf("unsupported or unavailable: %s\n", utf(p.error).c_str());
           continue;
         }
-        if (!p.finished || !p.error.empty() || p.drops ||
+        if (p.advance != 1 || !p.finished || !p.error.empty() || p.drops ||
             p.recorded < raw.size() || p.recorded > p.observed.size() ||
             !equal(raw.begin(), raw.end(), p.observed.begin()) ||
             !all_of(p.observed.begin() + raw.size(),
@@ -133,7 +135,8 @@ int wmain(int argc, wchar_t **argv) {
           puts("FAILED packet comparison");
           return 7;
         }
-        printf("%zu source frames exact, %zu frames of trailing digital zero\n",
+        printf("%zu frames exact across two tracks, %zu frames of trailing "
+               "digital zero\n",
                raw.size() / stride, (p.recorded - raw.size()) / stride);
         passed++;
       }
