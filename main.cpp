@@ -1,0 +1,579 @@
+#include "audio.hpp"
+#include <gdiplus.h>
+#include <random>
+#include <shlobj.h>
+#include <windowsx.h>
+using namespace Gdiplus;
+struct Track {
+  W path, title, artist, album;
+  int duration = 0;
+};
+HWND win, searchBox;
+Player player;
+vector<Track> library, queueList;
+vector<int> rows;
+int current = -1, selected = 0, scrollRow = 0, page = 0, repeatMode = 0;
+bool light = false, pure = false, shuffleOn = false, compact = false,
+     active = false;
+W device, notice, query;
+float dpi = 1;
+unique_ptr<Bitmap> cover;
+Color tint(88, 43, 145);
+Track now() { return current >= 0 ? queueList[current] : Track{}; }
+W stamp(int ms) {
+  wchar_t s[32];
+  swprintf(s, 32, L"%d:%02d", ms / 60000, ms / 1000 % 60);
+  return s;
+}
+void redraw() { InvalidateRect(win, nullptr, FALSE); }
+void artwork(Track song) {
+  cover.reset();
+  tint = Color(88, 43, 145);
+  for (auto file : {L"cover.jpg", L"folder.jpg", L"cover.png", L"front.jpg"}) {
+    auto p = fs::path(song.path).parent_path() / file;
+    auto image = make_unique<Bitmap>(p.c_str());
+    if (image->GetLastStatus() == Ok) {
+      cover = std::move(image);
+      break;
+    }
+  }
+}
+void play(int i, int ms = 0) {
+  if (i < 0 || i >= int(queueList.size()))
+    return;
+  current = i;
+  notice.clear();
+  auto song = now();
+  artwork(song);
+  SetWindowTextW(win, (song.title + L"   •   Lilium").c_str());
+  player.play(song.path, device, pure, ms);
+  active = true;
+  SetTimer(win, 1, 200, nullptr);
+  redraw();
+}
+void nextSong(int step, bool automatic = false) {
+  int n = queueList.size();
+  if (!n)
+    return;
+  int i = current + step;
+  if (automatic && repeatMode == 2)
+    i = current;
+  else if (shuffleOn && n > 1)
+    i = (current + 1 + rand() % (n - 1)) % n;
+  else if (automatic && i >= n && !repeatMode)
+    return;
+  play((i + n) % n);
+}
+W lower(W s) {
+  CharLowerBuff(s.data(), s.size());
+  return s;
+}
+vector<Track> &source() { return page == 3 ? queueList : library; }
+void filterRows() {
+  rows.clear();
+  auto &v = source();
+  for (int i = 0; i < int(v.size()); i++)
+    if (query.empty() ||
+        lower(v[i].title + L" " + v[i].artist + L" " + v[i].album)
+                .find(query) != W::npos)
+      rows.push_back(i);
+  if (page != 3)
+    stable_sort(rows.begin(), rows.end(), [&](int i, int j) {
+      auto &a = v[i];
+      auto &b = v[j];
+      return page == 1   ? a.album < b.album
+             : page == 2 ? a.artist < b.artist
+                         : a.title < b.title;
+    });
+  scrollRow = selected = 0;
+  redraw();
+}
+void chooseRow() {
+  if (selected >= int(rows.size()))
+    return;
+  if (page == 3)
+    play(rows[selected]);
+  else {
+    queueList.clear();
+    for (int i : rows)
+      queueList.push_back(library[i]);
+    play(selected);
+  }
+}
+void toggle() {
+  if (active) {
+    player.paused = !player.paused;
+    if (player.paused)
+      KillTimer(win, 1);
+    else
+      SetTimer(win, 1, 200, nullptr);
+  } else if (current >= 0)
+    play(current);
+  else
+    chooseRow();
+  redraw();
+}
+W picker() {
+  vector<wchar_t> buf(32768);
+  OPENFILENAME of{sizeof(of)};
+  of.hwndOwner = win;
+  of.lpstrFile = buf.data();
+  of.nMaxFile = buf.size();
+  of.lpstrFilter = L"Music\0*.mp3;*.m4a;*.aac;*.wav;*.flac;*.aif;*.aiff;*.ogg;*"
+                   L".opus;*.alac\0All\0*.*\0";
+  of.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+  return GetOpenFileName(&of) ? buf.data() : L"";
+}
+Track readTrack(W path) {
+  Media m;
+  m.open(path);
+  auto title = m.tag("title");
+  if (title.empty())
+    title = fs::path(path).stem().wstring();
+  return {path, title, m.tag("artist"), m.tag("album"),
+          int(max<int64_t>(0, m.f->duration / 1000))};
+}
+void add(W path) {
+  if (path.empty())
+    return;
+  try {
+    library.push_back(readTrack(path));
+    filterRows();
+  } catch (...) {
+    notice = L"Unable to read audio";
+    redraw();
+  }
+}
+void settings() {
+  HMENU menu = CreatePopupMenu();
+  auto list = devices();
+  auto item = [&](int id, W text, bool on = false) {
+    AppendMenu(menu, on ? MF_CHECKED : 0, id, text.c_str());
+  };
+  item(1, L"Light appearance", light);
+  item(2, L"Pure · WASAPI exclusive", pure);
+  item(3, L"Signal path");
+  item(4, L"Compact player", compact);
+  AppendMenu(menu, MF_SEPARATOR, 0, nullptr);
+  int id = 20;
+  for (auto &[key, name] : list)
+    item(id++, name, device == key);
+  POINT p;
+  GetCursorPos(&p);
+  int result = TrackPopupMenu(menu, TPM_RETURNCMD, p.x, p.y, 0, win, nullptr);
+  DestroyMenu(menu);
+  if (result == 1)
+    light = !light;
+  if (result == 2)
+    pure = !pure;
+  if (result == 3)
+    MessageBox(win,
+               player.ready
+                   ? (player.signal + L"\nBuffer starvation observations: " +
+                      to_wstring(player.drops.load()))
+                         .c_str()
+                   : L"No output stream",
+               L"Signal path", MB_OK);
+  if (result == 4) {
+    compact = !compact;
+    SetWindowPos(win, nullptr, 0, 0, (compact ? 410 : 1060) * dpi,
+                 (compact ? 650 : 740) * dpi, SWP_NOMOVE | SWP_NOZORDER);
+  }
+  if (result >= 20)
+    device = list[result - 20].first;
+  if (active && (result == 2 || result >= 20))
+    play(current, player.position);
+  redraw();
+}
+struct Hit {
+  RectF box;
+  function<void(float)> fn;
+};
+vector<Hit> hits;
+int hot = -1, visible = 1;
+void lily(Graphics &g, float x, float y, float size, Color ink) {
+  auto state = g.Save();
+  g.TranslateTransform(x, y);
+  g.ScaleTransform(size / 100, size / 100);
+  SolidBrush fill(ink);
+  for (int sign : {1, -1}) {
+    g.ScaleTransform(float(sign), 1.f);
+    GraphicsPath path;
+    path.AddBezier(0, 36, 1, -4, 24, -10, 43, -44);
+    path.AddBezier(43, -44, 43, -1, 20, 24, 0, 36);
+    g.FillPath(&fill, &path);
+    GraphicsPath leaf;
+    leaf.AddBezier(0, 40, 25, 29, 28, 12, 55, 13);
+    leaf.AddBezier(55, 13, 39, 22, 36, 40, 0, 40);
+    g.FillPath(&fill, &leaf);
+    g.ScaleTransform(float(sign), 1.f);
+  }
+  GraphicsPath bud;
+  bud.AddBezier(0, -52, -18, -22, 0, -11, 0, 6);
+  bud.AddBezier(0, 6, 0, -11, 18, -22, 0, -52);
+  g.FillPath(&fill, &bud);
+  g.Restore(state);
+}
+void paint(Graphics &g, float w, float h) {
+  hits.clear();
+  g.SetSmoothingMode(SmoothingModeAntiAlias);
+  g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+  Color bg = light ? Color(248, 246, 252) : Color(23, 20, 31),
+        ink = light ? Color(41, 31, 55) : Color(250, 247, 255),
+        sub = light ? Color(92, 82, 108) : Color(176, 166, 194),
+        accent = light ? Color(108, 52, 171) : Color(204, 164, 255),
+        white(255, 255, 255), soft(211, 198, 231);
+  g.Clear(bg);
+  float right = compact ? w : clamp(w * .44f, 370.f, 600.f), left = w - right,
+        x = w - right / 2;
+  LinearGradientBrush glow(PointF(left, 0), PointF(w, h), tint,
+                           Color(23, 14, 44));
+  g.FillRectangle(&glow, left, 0.f, right, h);
+  auto label = [&](W str, float a, float b, float width, float size, Color c,
+                   bool center = false, bool strong = false,
+                   bool icon = false) {
+    Font font(icon ? L"Segoe MDL2 Assets" : L"Segoe UI", size,
+              strong ? FontStyleBold : FontStyleRegular, UnitPixel);
+    SolidBrush brush(c);
+    StringFormat fmt;
+    fmt.SetFormatFlags(StringFormatFlagsNoWrap);
+    fmt.SetTrimming(StringTrimmingEllipsisCharacter);
+    fmt.SetAlignment(center ? StringAlignmentCenter : StringAlignmentNear);
+    fmt.SetLineAlignment(StringAlignmentCenter);
+    g.DrawString(str.c_str(), -1, &font, RectF(a, b - size, width, size * 2),
+                 &fmt, &brush);
+  };
+  auto hit = [&](float a, float b, float width, float height,
+                 function<void()> fn) {
+    RectF rect(a, b, width, height);
+    if (int(hits.size()) == hot) {
+      SolidBrush hover(Color(32, 182, 140, 254));
+      g.FillRectangle(&hover, rect);
+    }
+    hits.push_back({rect, [fn](float) { fn(); }});
+  };
+  auto icon = [&](float a, float b, W glyph, float size, Color c,
+                  function<void()> fn) {
+    hit(a - 21, b - 21, 42, 42, fn);
+    label(glyph, a - 22, b, 44, size, c, true, false, true);
+  };
+  if (!compact) {
+    lily(g, 42, 37, 31, accent);
+    label(L"Lilium", 68, 36, 145, 25, ink, false, true);
+    hit(left - 146, 14, 126, 44, [] { add(picker()); });
+    label(L"＋  Add music", left - 146, 36, 126, 15, accent, true, true);
+    W tabs[] = {L"Tracks", L"Albums", L"Artists", L"Queue"};
+    for (int i = 0; i < 4; i++) {
+      float a = 24 + i * (left - 48) / 4;
+      hit(a, 74, (left - 48) / 4, 42, [i] {
+        page = i;
+        filterRows();
+      });
+      label(tabs[i], a, 94, (left - 48) / 4, 15, i == page ? accent : sub, true,
+            i == page);
+      if (i == page) {
+        SolidBrush mark(accent);
+        g.FillRectangle(&mark, a + 14, 114.f, (left - 48) / 4 - 28, 2.f);
+      }
+    }
+    label(L"\xE721", 26, 148, 32, 17, sub, true, false, true);
+    label(to_wstring(rows.size()) + L" tracks", left - 112, 148, 96, 13, sub,
+          true);
+    Pen line(Color(45, 161, 146, 192));
+    g.DrawLine(&line, 26.f, 170.f, left - 26, 170.f);
+    visible = max(1, int((h - 180) / 62));
+    if (rows.empty()) {
+      lily(g, left / 2, h * .49f, 58, accent);
+      label(query.empty() ? (page == 3 ? L"Your queue is empty"
+                                       : L"Your music belongs here")
+                          : L"No matching tracks",
+            0, h * .49f + 64, left, 22, ink, true);
+      label(page == 3 ? L"Double-click a track to start playing"
+                      : L"Drop files here or choose Add music",
+            0, h * .49f + 99, left, 15, sub, true);
+    }
+    for (int j = 0; j < visible && j + scrollRow < int(rows.size()); j++) {
+      int i = j + scrollRow;
+      auto &t = source()[rows[i]];
+      float y = 181 + 62 * j;
+      bool playing = current >= 0 && t.path == queueList[current].path;
+      if (selected == i) {
+        SolidBrush hi(Color(28, 182, 131, 254));
+        g.FillRectangle(&hi, 0.f, y, left, 61.f);
+      }
+      hit(0, y, left, 61, [i] {
+        selected = i;
+        redraw();
+      });
+      label(playing ? L"♫" : to_wstring(i + 1), 12, y + 30, 45, 14,
+            playing ? accent : sub, true);
+      label(page == 1   ? t.album
+            : page == 2 ? t.artist
+                        : t.title,
+            65, y + 19, left - 143, 16, playing ? accent : ink, false, true);
+      label(page == 0 || page == 3 ? t.artist + L"   ·   " + t.album : t.title,
+            65, y + 42, left - 143, 13, sub);
+      label(stamp(t.duration), left - 78, y + 30, 65, 13, sub, true);
+    }
+  }
+  label(L"N O W   P L A Y I N G", left + 50, 33, right - 100, 12, soft, true,
+        true);
+  icon(w - 33, 33, L"\xE713", 19, white, settings);
+  icon(left + 33, 33, L"\xE8A7", 17, white, [] {
+    compact = !compact;
+    SendMessage(win, WM_SIZE, 0, 0);
+  });
+  float side = min(right - 88, h - 319), top = 66 + (h - 319 - side) * .4f;
+  RectF art(x - side / 2, top, side, side);
+  for (int i = 12; i > 0; i--) {
+    SolidBrush shadow(Color(5, 6, 0, 19));
+    g.FillRectangle(&shadow, art.X - i, art.Y - i + 6, side + 2 * i,
+                    side + 2 * i);
+  }
+  if (cover)
+    g.DrawImage(cover.get(), art);
+  else {
+    LinearGradientBrush sky(PointF(art.X, top),
+                            PointF(x + side * .44f, top + side),
+                            Color(218, 162, 241), Color(48, 15, 102));
+    g.FillRectangle(&sky, art);
+    auto st = g.Save();
+    g.SetClip(art);
+    g.TranslateTransform(art.X, top);
+    g.ScaleTransform(side / 360, side / 360);
+    for (int i = 0; i < 155; i++) {
+      Pen wave(Color(65, 231, 187, 255), .72f);
+      g.DrawBezier(&wave, -10.f, 155.f + i * .9f, 140.f, 320.f - i * 1.35f,
+                   260.f, 330.f + i, 375.f, 60.f + i * 1.25f);
+    }
+    lily(g, 180, 157, 90, white);
+    g.Restore(st);
+  }
+  auto song = now();
+  float mid = top + side + 37;
+  label(current < 0 ? L"Lilium" : song.title, left + 16, mid, right - 32, 23,
+        white, true, true);
+  label(!notice.empty() ? notice
+        : current < 0   ? L"Choose a track to begin"
+                        : song.artist,
+        left + 10, mid + 31, right - 20, 15, soft, true);
+  auto bar = [&](float a, float y, float len, float value,
+                 function<void(float)> fn) {
+    Pen base(Color(80, 255, 255, 255), 2), progress(white, 2);
+    g.DrawLine(&base, a, y, a + len, y);
+    float end = a + len * clamp(value, 0.f, 1.f);
+    g.DrawLine(&progress, a, y, end, y);
+    SolidBrush dot(white);
+    g.FillEllipse(&dot, end - 4, y - 4, 8.f, 8.f);
+    hits.push_back({RectF(a, y - 10, len, 20), fn});
+  };
+  float y = h - 145;
+  bar(left + 40, y, right - 80,
+      song.duration ? float(player.position) / song.duration : 0,
+      [](float f) { play(current, now().duration * f); });
+  label(stamp(player.position), left + 39, y + 19, 60, 12, soft);
+  label(stamp(song.duration), w - 84, y + 19, 55, 12, soft, true);
+  y = h - 86;
+  Pen border(white, 2);
+  g.DrawEllipse(&border, x - 33, y - 33, 66.f, 66.f);
+  icon(x, y, active && !player.paused ? L"\xE769" : L"\xE768", 26, white,
+       toggle);
+  icon(x - 79, y, L"\xE892", 22, white, [] { nextSong(-1); });
+  icon(x + 79, y, L"\xE893", 22, white, [] { nextSong(1); });
+  icon(x - 144, y, L"\xE8B1", 18, shuffleOn ? white : Color(150, 132, 172), [] {
+    shuffleOn = !shuffleOn;
+    redraw();
+  });
+  icon(x + 144, y, repeatMode == 2 ? L"\xE8ED" : L"\xE8EE", 18,
+       repeatMode ? white : Color(150, 132, 172), [] {
+         repeatMode = (repeatMode + 1) % 3;
+         redraw();
+       });
+  label(pure ? L"PURE" : L"WASAPI", x - 113, h - 27, 83, 11, soft, true, true);
+  if (!pure)
+    bar(x - 14, h - 27, 115, player.volume / 100.f, [](float f) {
+      player.volume = int(f * 100);
+      redraw();
+    });
+}
+int locate(float a, float b) {
+  for (int i = 0; i < int(hits.size()); i++)
+    if (hits[i].box.Contains(a, b))
+      return i;
+  return -1;
+}
+LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  RECT r;
+  GetClientRect(hwnd, &r);
+  float w = r.right / dpi, h = r.bottom / dpi;
+  float a = GET_X_LPARAM(lp) / dpi, b = GET_Y_LPARAM(lp) / dpi;
+  switch (msg) {
+  case WM_GETMINMAXINFO:
+    ((MINMAXINFO *)lp)->ptMinTrackSize = {LONG((compact ? 365 : 790) * dpi),
+                                          LONG(600 * dpi)};
+    return 0;
+  case WM_SIZE:
+    if (searchBox) {
+      ShowWindow(searchBox, compact ? SW_HIDE : SW_SHOW);
+      MoveWindow(searchBox, 62 * dpi, 136 * dpi,
+                 (w - clamp(w * .44f, 370.f, 600.f) - 180) * dpi, 26 * dpi,
+                 TRUE);
+    }
+    redraw();
+    return 0;
+  case WM_COMMAND:
+    if (HIWORD(wp) == EN_CHANGE) {
+      wchar_t s[1024];
+      GetWindowText(searchBox, s, 1024);
+      query = lower(s);
+      filterRows();
+    }
+    return 0;
+  case WM_CTLCOLOREDIT: {
+    auto dc = (HDC)wp;
+    SetTextColor(dc, light ? RGB(41, 31, 55) : RGB(250, 247, 255));
+    COLORREF c = light ? RGB(248, 246, 252) : RGB(23, 20, 31);
+    SetBkColor(dc, c);
+    SetDCBrushColor(dc, c);
+    return (LRESULT)GetStockObject(DC_BRUSH);
+  }
+  case WM_DROPFILES: {
+    HDROP drop = (HDROP)wp;
+    for (UINT i = 0; i < DragQueryFile(drop, -1, nullptr, 0); i++) {
+      wchar_t path[32768];
+      DragQueryFile(drop, i, path, 32768);
+      add(path);
+    }
+    DragFinish(drop);
+    return 0;
+  }
+  case WM_MOUSEMOVE: {
+    int i = locate(a, b);
+    if (i != hot) {
+      hot = i;
+      redraw();
+    }
+    SetCursor(LoadCursor(nullptr, i < 0 ? IDC_ARROW : IDC_HAND));
+    return 0;
+  }
+  case WM_LBUTTONDOWN:
+  case WM_LBUTTONDBLCLK: {
+    SetFocus(win);
+    int i = locate(a, b);
+    if (i >= 0) {
+      auto hit = hits[i];
+      hit.fn((a - hit.box.X) / hit.box.Width);
+      if (msg == WM_LBUTTONDBLCLK && hit.box.Height == 61)
+        chooseRow();
+    }
+    return 0;
+  }
+  case WM_MOUSEWHEEL:
+    scrollRow = clamp(scrollRow - 3 * GET_WHEEL_DELTA_WPARAM(wp) / 120, 0,
+                      max(0, int(rows.size()) - visible));
+    redraw();
+    return 0;
+  case WM_KEYDOWN:
+    if (wp == VK_SPACE)
+      toggle();
+    if (wp == VK_RETURN)
+      chooseRow();
+    if (wp == VK_LEFT || wp == VK_RIGHT)
+      nextSong(wp == VK_RIGHT ? 1 : -1);
+    if (wp == VK_DOWN || wp == VK_UP) {
+      selected = clamp(selected + (wp == VK_DOWN ? 1 : -1), 0,
+                       max(0, int(rows.size()) - 1));
+      scrollRow = clamp(scrollRow, max(0, selected - visible + 1), selected);
+      redraw();
+    }
+    if (wp == 'F')
+      SetFocus(searchBox);
+    if (wp == 'O')
+      add(picker());
+    if (wp == 'S')
+      settings();
+    return 0;
+  case WM_TIMER:
+    if (player.finished) {
+      active = false;
+      KillTimer(win, 1);
+      notice = player.error;
+      if (notice.empty())
+        nextSong(1, true);
+    }
+    redraw();
+    return 0;
+  case WM_PAINT: {
+    PAINTSTRUCT ps;
+    auto dc = BeginPaint(hwnd, &ps);
+    if (r.right && r.bottom) {
+      Bitmap buffer(r.right, r.bottom);
+      {
+        Graphics g(&buffer);
+        g.ScaleTransform(dpi, dpi);
+        paint(g, w, h);
+      }
+      Graphics(dc).DrawImage(&buffer, 0, 0);
+    }
+    EndPaint(hwnd, &ps);
+    return 0;
+  }
+  case WM_DESTROY:
+    PostQuitMessage(0);
+    return 0;
+  }
+  return DefWindowProc(hwnd, msg, wp, lp);
+}
+int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
+  SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  dpi = GetDpiForSystem() / 96.f;
+  CoInitialize(nullptr);
+  GdiplusStartupInput input;
+  ULONG_PTR token;
+  GdiplusStartup(&token, &input, nullptr);
+  WNDCLASS wc{};
+  wc.style = CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW;
+  wc.lpfnWndProc = proc;
+  wc.hInstance = inst;
+  wc.lpszClassName = L"Lilium";
+  RegisterClass(&wc);
+  win = CreateWindow(wc.lpszClassName, L"Lilium",
+                     WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT,
+                     CW_USEDEFAULT, 1060 * dpi, 740 * dpi, nullptr, nullptr,
+                     inst, nullptr);
+  searchBox = CreateWindow(L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+                           0, 0, 0, 0, win, nullptr, inst, nullptr);
+  HFONT font = CreateFont(-16 * dpi, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, 0,
+                          0, 5, 0, L"Segoe UI");
+  SendMessage(searchBox, WM_SETFONT, (WPARAM)font, 1);
+  SendMessage(searchBox, 0x1501, TRUE, (LPARAM)L"Search music");
+  DragAcceptFiles(win, TRUE);
+  SendMessage(win, WM_SIZE, 0, 0);
+  if (W(args) == L"--preview") {
+    Bitmap bmp(1040, 700);
+    {
+      Graphics g(&bmp);
+      paint(g, 1040, 700);
+    }
+    CLSID png;
+    CLSIDFromString(L"{557CF406-1A04-11D3-9A73-0000F81EF32E}", &png);
+    return bmp.Save(L"preview.png", &png, nullptr);
+  }
+  ShowWindow(win, show);
+  MSG msg;
+  while (GetMessage(&msg, nullptr, 0, 0) > 0) {
+    if (msg.hwnd == searchBox && msg.message == WM_KEYDOWN &&
+        msg.wParam == VK_ESCAPE)
+      SetFocus(win);
+    else {
+      TranslateMessage(&msg);
+      DispatchMessage(&msg);
+    }
+  }
+  player.cancel();
+  cover.reset();
+  DeleteObject(font);
+  GdiplusShutdown(token);
+  CoUninitialize();
+  return 0;
+}
