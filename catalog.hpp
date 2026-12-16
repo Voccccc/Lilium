@@ -3,6 +3,7 @@
 #include <condition_variable>
 #include <deque>
 #include <fstream>
+#include <map>
 #include <mutex>
 #include <set>
 #include <sqlite3.h>
@@ -11,6 +12,7 @@ struct Track {
   int duration = 0, offset = 0;
   bool segment = false;
 };
+#include "tracks.hpp"
 inline Track readTrack(W path) {
   Media m;
   m.open(path);
@@ -153,12 +155,18 @@ struct Catalog {
     db.sql("REPLACE INTO songs VALUES(?,?,?,?,?,?)",
            {path, t.title, t.artist, t.album, to_wstring(t.duration), time});
   }
-  vector<Track> load() {
-    vector<Track> list;
+  TrackList load(const map<W, Database::Row> &edits) {
+    TrackList list;
     db.sql("SELECT count(*) FROM songs", {},
            [&](auto r) { list.reserve(_wtoi(r[0].c_str())); });
     db.sql("SELECT path,title,artist,album,duration FROM songs", {},
            [&](auto r) {
+             if (!edits.empty()) {
+               auto it = edits.find(r[0]);
+               if (it != edits.end())
+                 for (int k = 1; k <= 3; k++)
+                   r[k] = it->second[k];
+             }
              list.push_back({std::move(r[0]), std::move(r[1]), std::move(r[2]),
                              std::move(r[3]), _wtoi(r[4].c_str())});
            });

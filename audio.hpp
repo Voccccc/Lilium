@@ -256,7 +256,8 @@ struct Player {
   }
   void play(W file, W device, bool pure, int ms, int offset = 0, int limit = 0,
             vector<W> following = {}, acoustics::Settings fx = {},
-            vector<int> cueMarks = {}) {
+            vector<int> cueMarks = {}, size_t queued = 0,
+            function<W(size_t)> pathAt = {}) {
     cancel();
     stop = paused = done = finished = false;
     position = ms;
@@ -265,9 +266,9 @@ struct Player {
     ready = false;
     signal.clear();
     codecs.clear();
-    codecs.resize(following.size() + cueMarks.size());
+    codecs.resize(following.size() + queued + cueMarks.size());
     error.clear();
-    worker = thread([=, this] {
+    worker = thread([=, this, pathAt = std::move(pathAt)] {
       CoInitializeEx(nullptr, COINIT_MULTITHREADED);
       try {
         Media m;
@@ -325,7 +326,8 @@ struct Player {
         }
         signal += L"\nEvent buffer " + to_wstring(size) + L" frames" +
                   (stream.extended ? L" · WAVEFORMATEXTENSIBLE" : L"");
-        vector<uint64_t> boundaries(following.size() + cueMarks.size());
+        vector<uint64_t> boundaries(following.size() + queued +
+                                    cueMarks.size());
         atomic<int> published = 0;
         for (int mark : cueMarks) {
           boundaries[published.load()] = uint64_t(mark - ms) * rate / 1000;
@@ -366,7 +368,10 @@ struct Player {
               }
             };
             m.decode(pure, ms + offset, stop, send, rate);
-            for (auto &path : following) {
+            for (size_t index = 0; index < following.size() + queued; index++) {
+              auto path = index < following.size()
+                              ? following[index]
+                              : pathAt(index - following.size());
               if (stop)
                 break;
               Media other;

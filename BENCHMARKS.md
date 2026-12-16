@@ -138,3 +138,23 @@
     Transitions 5
     Sort 100k ms 17.1054
     Filter and sort ms 58.4506 hits 3664
+## Compact disk library
+    Init through first frame (ms after wWinMain) 110
+    Idle working set KiB 19268
+    Elapsed seconds 60.109
+    Sampled playback peak KiB 29416
+    CPU % of 8 logical CPUs 0.13972
+    Starvation observations 0
+    Transitions 0
+    Disk-backed load + sort ms 367.237 songs 100004 working set KiB 47584
+    Filter ms 71.6928 matches 3664
+## 22 Share compact track data across the library and queue
+    Init through first frame (ms after wWinMain) 78
+    Idle working set KiB 19100
+    Elapsed seconds 6.11
+    Sampled playback peak KiB 29560
+    CPU % of 8 logical CPUs 0.639321
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 38.3551
+    Filter and sort ms 74.3116 hits 3664

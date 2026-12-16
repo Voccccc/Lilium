@@ -53,7 +53,7 @@ void artLoop() {
 HWND win, searchBox;
 Player player;
 acoustics::Settings effects;
-vector<Track> library, queueList;
+TrackList library, queueList;
 vector<int> rows;
 int current = -1, selected = 0, scrollRow = 0, page = 0, repeatMode = 0;
 bool light = false, pure = false, shuffleOn = false, compact = false,
@@ -99,14 +99,14 @@ void play(int i, int ms = 0) {
   SetWindowTextW(win, (song.title + L"   •   Lilium").c_str());
   desktop::update(song.title, song.artist, true);
   firstTrack = current;
-  vector<W> following;
+  size_t following = 0;
   vector<int> marks;
   int length = song.segment ? song.duration : 0;
   if (!shuffleOn && repeatMode != 2) {
     for (int j = current + 1; j < int(queueList.size()); j++) {
-      auto &next = queueList[j];
+      auto &next = queueList.records[j];
       if (song.segment) {
-        if (!next.segment || next.path != song.path ||
+        if (!next.segment || queueList.path(j) != song.path ||
             next.offset != song.offset + length)
           break;
         marks.push_back(length);
@@ -114,12 +114,13 @@ void play(int i, int ms = 0) {
       } else {
         if (next.segment)
           break;
-        following.push_back(next.path);
+        ++following;
       }
     }
   }
-  player.play(song.path, device, pure, ms, song.offset, length,
-              std::move(following), effects, std::move(marks));
+  player.play(song.path, device, pure, ms, song.offset, length, {}, effects,
+              std::move(marks), following,
+              queueList.paths(current + 1, following));
   active = true;
   SetTimer(win, 1, 200, nullptr);
   redraw();
@@ -141,7 +142,7 @@ W lower(W s) {
   CharLowerBuff(s.data(), s.size());
   return s;
 }
-vector<Track> &source() { return page == 3 ? queueList : library; }
+TrackList &source() { return page == 3 ? queueList : library; }
 map<int, vector<int>> groups;
 optional<W> drill;
 int drillPage = 0;
@@ -154,24 +155,24 @@ void filterRows() {
     drill.reset();
   rows.clear();
   auto &v = source();
+  auto key = [&](int i) { return page == 1 ? v.album(i) : v.artist(i); };
   for (int i = 0; i < int(v.size()); i++)
-    if ((!drill || groupKey(v[i]) == *drill) &&
-        (query.empty() ||
-         lower(v[i].title + L" " + v[i].artist + L" " + v[i].album)
-                 .find(query) != W::npos))
+    if ((!drill || key(i) == *drill) &&
+        (query.empty() || lower(W(v.title(i))
+                                    .append(L" ")
+                                    .append(v.artist(i))
+                                    .append(L" ")
+                                    .append(v.album(i)))
+                                  .find(query) != W::npos))
       rows.push_back(i);
   if (page != 3)
     stable_sort(rows.begin(), rows.end(), [&](int i, int j) {
-      auto &a = v[i];
-      auto &b = v[j];
-      return page == 1   ? a.album < b.album
-             : page == 2 ? a.artist < b.artist
-                         : a.title < b.title;
+      return page == 1 || page == 2 ? key(i) < key(j) : v.title(i) < v.title(j);
     });
   if (grouped()) {
     vector<int> reps;
     for (int i : rows) {
-      if (reps.empty() || groupKey(v[i]) != groupKey(v[reps.back()]))
+      if (reps.empty() || key(i) != key(reps.back()))
         reps.push_back(i);
       groups[reps.back()].push_back(i);
     }
@@ -195,9 +196,7 @@ void chooseRow() {
   if (page == 3)
     play(rows[selected]);
   else {
-    queueList.clear();
-    for (int i : rows)
-      queueList.push_back(library[i]);
+    queueList = library.subset(rows);
     play(selected);
   }
 }
@@ -515,7 +514,7 @@ void paint(Graphics &g, float w, float h) {
     }
     for (int j = 0; j < visible && j + scrollRow < int(rows.size()); j++) {
       int i = j + scrollRow;
-      auto &t = source()[rows[i]];
+      auto t = source()[rows[i]];
       float y = 181 + 62 * j;
       bool playing = current >= 0 && t.path == queueList[current].path;
       if (selected == i) {
@@ -675,7 +674,7 @@ void progress(Graphics &g, float w, float h) {
                            Color(23, 14, 44));
   g.FillRectangle(&glow, left + 25, y - 9, right - 50, 18.f);
   g.FillRectangle(&glow, left + 30, y + 9, 78.f, 23.f);
-  int length = current < 0 ? 0 : queueList[current].duration;
+  int length = current < 0 ? 0 : queueList.records[current].duration;
   float start = left + 40,
         end =
             start +

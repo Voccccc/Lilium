@@ -1,5 +1,6 @@
 #pragma once
 #include <map>
+#include <unordered_map>
 int resumeMs = 0;
 map<W, W> options;
 W inputValue;
@@ -99,41 +100,47 @@ void persist() {
   for (auto &[k, v] : options)
     prefs.sql("REPLACE INTO options VALUES(?,?)", {k, v});
   prefs.sql("DELETE FROM queue");
-  for (auto &t : queueList)
-    prefs.sql("INSERT INTO queue VALUES(?,?,?,?,?,?,?)",
-              {t.path, t.title, t.artist, t.album, to_wstring(t.duration),
-               to_wstring(t.offset), to_wstring(t.segment)});
+  for (size_t idx = 0; idx < queueList.size(); ++idx)
+    if (auto t = queueList[idx]; true)
+      prefs.sql("INSERT INTO queue VALUES(?,?,?,?,?,?,?)",
+                {t.path, t.title, t.artist, t.album, to_wstring(t.duration),
+                 to_wstring(t.offset), to_wstring(t.segment)});
   prefs.sql("COMMIT");
 }
 void reload() {
-  library = catalog.load();
+
   map<W, Database::Row> edits;
   prefs.sql("SELECT * FROM edits", {}, [&](auto r) {
     auto key = r[0];
     edits.emplace(std::move(key), std::move(r));
   });
-  // Only materialize overrides and queue references, never copy every library
-  // path.
-  multimap<wstring_view, Track *> queued;
-  for (auto &t : queueList)
-    if (!t.segment)
-      queued.emplace(t.path, &t);
-  for (auto &t : library) {
-    if (auto it = edits.find(t.path); it != edits.end()) {
-      auto &r = it->second;
-      t.title = r[1];
-      t.artist = r[2];
-      t.album = r[3];
+  auto fresh = catalog.load(edits);
+  if (queueList.size()) {
+    // Resolve current queue entries against the new library without retaining
+    // stale blocks.
+    auto original = fresh.size();
+    unordered_multimap<size_t, int> byHash;
+    for (int i = 0; i < int(queueList.size()); ++i)
+      if (!queueList.records[i].segment)
+        byHash.emplace(hash<W>{}(queueList.path(i)), i);
+    vector<int> indices(queueList.size(), -1);
+    for (size_t i = 0; i < fresh.size(); ++i) {
+      auto path = fresh.path(i);
+      auto [a, b] = byHash.equal_range(hash<W>{}(path));
+      for (; a != b; ++a)
+        if (queueList.path(a->second) == path)
+          indices[a->second] = i;
     }
-    auto [a, b] = queued.equal_range(t.path);
-    for (; a != b; ++a) {
-      auto &v = *a->second;
-      v.title = t.title;
-      v.artist = t.artist;
-      v.album = t.album;
-      v.duration = t.duration;
-    }
+    for (size_t i = 0; i < indices.size(); ++i)
+      if (indices[i] < 0) {
+        indices[i] = int(fresh.size());
+        fresh.push_back(queueList[i]);
+      }
+
+    queueList = fresh.subset(indices);
+    fresh.records.resize(original);
   }
+  library = std::move(fresh);
   filterRows();
 }
 #include "tags.hpp"
@@ -181,7 +188,7 @@ void editTags(bool batch) {
     MessageBox(win, L"A tag update is already running.", L"Lilium", MB_OK);
     return;
   }
-  auto &t = library[rows[selected]];
+  auto t = library[rows[selected]];
   metadata::Changes change;
   change.batch = batch;
   if (!batch) {
@@ -229,7 +236,7 @@ void editTags(bool batch) {
   prefs.sql("BEGIN");
   try {
     for (int i : rows) {
-      auto &v = library[i];
+      auto v = library[i];
       if (!batch && i != rows[selected])
         continue;
       prefs.sql("REPLACE INTO edits VALUES(?,?,?,?)",
@@ -299,7 +306,8 @@ void loadList(fs::path path) {
   }
   if (list.empty())
     throw 1;
-  queueList.insert(queueList.end(), list.begin(), list.end());
+  for (auto &t : list)
+    queueList.push_back(t);
   page = 3;
   SetWindowText(searchBox, L"");
   filterRows();
@@ -315,8 +323,9 @@ void exportList() {
   if (GetSaveFileName(&of)) {
     ofstream f(fs::path(path), ios::binary);
     f << "#EXTM3U\n";
-    for (auto &t : queueList)
-      f << utf(t.path) << "\n";
+    for (size_t idx = 0; idx < queueList.size(); ++idx)
+      if (auto t = queueList[idx]; true)
+        f << utf(t.path) << "\n";
     if (!f)
       throw 1;
   }
@@ -344,12 +353,12 @@ void queueEdit(int cmd) {
         ++artGeneration;
       } else if (current > i)
         --current;
-      queueList.erase(queueList.begin() + i);
+      queueList.records.erase(queueList.records.begin() + i);
     } else {
       int j = i + (cmd == 3 ? -1 : 1);
       if (j < 0 || j >= int(queueList.size()))
         return;
-      swap(queueList[i], queueList[j]);
+      swap(queueList.records[i], queueList.records[j]);
       if (current == i)
         current = j;
       else if (current == j)
