@@ -93,6 +93,11 @@ void reconfigure() {
   }
   redraw();
 }
+void applyTone() {
+  if (active && !pure && (!player.ready || !player.live.change(effects)))
+    reconfigure();
+  redraw();
+}
 void togglePure() {
   if (!pure &&
       MessageBox(
@@ -124,10 +129,10 @@ W buildOptions() {
         name, detail,
         [value] {
           *value = !*value;
-          if (!pure)
+          if (!pure && (value == &effects.restore || value == &effects.replay))
             reconfigure();
           else
-            redraw();
+            applyTone();
         },
         *value);
   };
@@ -236,9 +241,7 @@ W buildOptions() {
         }
         *value = v;
         effects.eq = true;
-        if (!pure)
-          reconfigure();
-        redraw();
+        applyTone();
       });
     };
     param(L"Frequency", L"Choose which notes to adjust", &effects.frequency, 20,
@@ -252,9 +255,7 @@ W buildOptions() {
       effects.frequency = 1000;
       effects.q = 1;
       effects.gain = 0;
-      if (!pure)
-        reconfigure();
-      redraw();
+      applyTone();
     });
     return L"Equalizer";
   }

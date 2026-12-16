@@ -107,19 +107,33 @@ void persist() {
 }
 void reload() {
   library = catalog.load();
-  map<W, Track *> lookup;
-  for (auto &t : library)
-    lookup[t.path] = &t;
+  map<W, Database::Row> edits;
   prefs.sql("SELECT * FROM edits", {}, [&](auto r) {
-    if (auto t = lookup[r[0]]) {
-      t->title = r[1];
-      t->artist = r[2];
-      t->album = r[3];
-    }
+    auto key = r[0];
+    edits.emplace(std::move(key), std::move(r));
   });
+  // Only materialize overrides and queue references, never copy every library
+  // path.
+  multimap<wstring_view, Track *> queued;
   for (auto &t : queueList)
-    if (!t.segment && lookup.contains(t.path) && lookup[t.path])
-      t = *lookup[t.path];
+    if (!t.segment)
+      queued.emplace(t.path, &t);
+  for (auto &t : library) {
+    if (auto it = edits.find(t.path); it != edits.end()) {
+      auto &r = it->second;
+      t.title = r[1];
+      t.artist = r[2];
+      t.album = r[3];
+    }
+    auto [a, b] = queued.equal_range(t.path);
+    for (; a != b; ++a) {
+      auto &v = *a->second;
+      v.title = t.title;
+      v.artist = t.artist;
+      v.album = t.album;
+      v.duration = t.duration;
+    }
+  }
   filterRows();
 }
 #include "tags.hpp"

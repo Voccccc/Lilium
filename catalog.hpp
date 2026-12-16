@@ -155,9 +155,12 @@ struct Catalog {
   }
   vector<Track> load() {
     vector<Track> list;
+    db.sql("SELECT count(*) FROM songs", {},
+           [&](auto r) { list.reserve(_wtoi(r[0].c_str())); });
     db.sql("SELECT path,title,artist,album,duration FROM songs", {},
            [&](auto r) {
-             list.push_back({r[0], r[1], r[2], r[3], _wtoi(r[4].c_str())});
+             list.push_back({std::move(r[0]), std::move(r[1]), std::move(r[2]),
+                             std::move(r[3]), _wtoi(r[4].c_str())});
            });
     return list;
   }

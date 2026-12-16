@@ -217,15 +217,29 @@ struct Player {
   atomic<int> advance = 0;
   W signal, error;
   vector<W> codecs;
+  acoustics::Live live;
   W description() const {
     if (!ready)
       return {};
     auto i = advance.load();
     auto pos = signal.find(L"\n");
-    return i > 0 && i <= int(codecs.size()) && !codecs[i - 1].empty() &&
-                   pos != W::npos
-               ? codecs[i - 1] + signal.substr(pos)
-               : signal;
+    W detail = i > 0 && i <= int(codecs.size()) && !codecs[i - 1].empty() &&
+                       pos != W::npos
+                   ? codecs[i - 1] + signal.substr(pos)
+                   : signal;
+    int active = live.mask();
+    if (active) {
+      detail += L"\nProcessing";
+      if (active & 1)
+        detail += L" · Clarity";
+      if (active & 2)
+        detail += L" · Depth";
+      if (active & 4)
+        detail += L" · Balance";
+      if (active & 8)
+        detail += L" · EQ";
+    }
+    return detail;
   }
   endpoint::Event control, space, dataReady;
   void pause(bool value) {
@@ -295,14 +309,6 @@ struct Player {
               L"\nClient " + to_wstring(rate) + L" Hz · volume / peak clamp";
           if (fx.restore)
             signal += L" · Restore";
-          if (fx.clarity)
-            signal += L" · Clarity";
-          if (fx.depth)
-            signal += L" · Depth";
-          if (fx.balance)
-            signal += L" · Balance";
-          if (fx.eq)
-            signal += L" · EQ";
           if (fx.replay)
             signal += m.tag("REPLAYGAIN_TRACK_GAIN").empty()
                           ? L" · no ReplayGain tag"
@@ -325,6 +331,7 @@ struct Player {
           boundaries[published.load()] = uint64_t(mark - ms) * rate / 1000;
           ++published;
         }
+        live.start(rate, pure ? acoustics::Settings{} : fx);
         ready = true;
         W failure;
         thread producer([&] {
@@ -332,6 +339,7 @@ struct Player {
             int64_t remaining =
                 limit ? int64_t(limit - ms) * rate / 1000 : INT64_MAX;
             auto config = fx;
+            config.clarity = config.depth = config.balance = config.eq = false;
             if (!pure && fx.replay)
               config.replayDb = _wtof(m.tag("REPLAYGAIN_TRACK_GAIN").c_str());
             acoustics::Processor dsp(rate, config);
@@ -444,7 +452,8 @@ struct Player {
               BYTE *out;
               check(render->GetBuffer(requested, &out));
               endpoint::packet(out, ring.data(), cap, t % cap, n, requested,
-                               block, pure, volume.load());
+                               block, pure, volume.load(),
+                               pure ? nullptr : &live);
               check(render->ReleaseBuffer(requested, 0));
               tail += n;
               space.signal();

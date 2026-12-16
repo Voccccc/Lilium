@@ -1,4 +1,5 @@
 #include "dsp.hpp"
+#include "live.hpp"
 #include <array>
 #include <cstdio>
 #include <cstdlib>
@@ -69,5 +70,18 @@ int main() {
   check(response({.balance = true}, 1000) > 1.1, "leveling");
   check(response({.restore = true}, 6300) > .005, "treble generation");
   check(response({.restore = true}, 6300, true) == 0, "full-band preservation");
+  acoustics::Live live;
+  live.start(48000, {});
+  check(live.change({.depth = true}), "enqueue");
+  std::array<float, 2048> toneBlock{};
+  toneBlock.fill(.15f);
+  live.process(toneBlock.data(), 1024);
+  check(live.mask() == 2, "transition");
+  for (int i = 2; i < 2048; ++i)
+    check(std::abs(toneBlock[i] - toneBlock[i - 2]) < .005f,
+          "discontinuous change");
+  check(live.change({}), "disable");
+  live.process(toneBlock.data(), 1024);
+  check(live.mask() == 0, "restored bypass");
   return 0;
 }

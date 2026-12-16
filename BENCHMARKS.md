@@ -108,3 +108,23 @@
     Transitions 5
     Sort 100k ms 17.5938
     Filter and sort ms 53.2006 hits 3664
+## Optimized one-minute playback and SQLite
+    Init through first frame (ms after wWinMain) 125
+    Idle working set KiB 19216
+    Elapsed seconds 60.219
+    Sampled playback peak KiB 29124
+    CPU % of 8 logical CPUs 0.201089
+    Starvation observations 0
+    Transitions 0
+    Disk-backed load + sort ms 235.849 songs 100004 working set KiB 60388
+    Filter ms 55.4901 matches 3664
+## 20 Crossfade tone controls and avoid indexing duplicate path strings
+    Init through first frame (ms after wWinMain) 79
+    Idle working set KiB 19188
+    Elapsed seconds 6.078
+    Sampled playback peak KiB 29148
+    CPU % of 8 logical CPUs 0.931896
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 16.9559
+    Filter and sort ms 53.5146 hits 3664

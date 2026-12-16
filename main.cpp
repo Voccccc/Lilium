@@ -422,8 +422,7 @@ void paint(Graphics &g, float w, float h) {
         hits.push_back({RectF(a, mid - 18, len, 36),
                         [i](float f) {
                           adjust(i, f);
-                          if (!pure)
-                            reconfigure();
+                          applyTone();
                           redraw();
                         },
                         o.name, ROLE_SYSTEM_SLIDER, i});
@@ -834,8 +833,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       }
       if (kind > 0 && kind < 4) {
         adjust(kind, f);
-        if (!pure)
-          reconfigure();
+        applyTone();
       }
       if (kind == 4)
         player.volume = int(f * 100);

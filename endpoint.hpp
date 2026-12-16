@@ -1,4 +1,5 @@
 #pragma once
+#include "acoustics/live.hpp"
 #include <atomic>
 #include <audioclient.h>
 #include <avrt.h>
@@ -99,8 +100,8 @@ struct Stream {
 // This is the only copy into a WASAPI packet. No sample arithmetic on Pure
 // data.
 inline void packet(BYTE *out, const BYTE *ring, int capacity, int at,
-                   int frames, int requested, int block, bool pure,
-                   int volume) {
+                   int frames, int requested, int block, bool pure, int volume,
+                   acoustics::Live *fx = nullptr) {
   int first = std::min(frames, capacity - at);
   memcpy(out, ring + at * block, first * block);
   memcpy(out + first * block, ring, (frames - first) * block);
@@ -109,6 +110,8 @@ inline void packet(BYTE *out, const BYTE *ring, int capacity, int at,
   if (!pure) {
     float g = volume / 100.f;
     float *pcm = reinterpret_cast<float *>(out);
+    if (fx)
+      fx->process(pcm, frames);
     for (int i = 0; i < frames * 2; i++) {
       float v = pcm[i] * g;
       pcm[i] = std::isfinite(v) ? std::clamp(v, -1.f, 1.f) : 0;
