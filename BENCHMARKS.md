@@ -242,3 +242,35 @@
     44100 Hz 32-bit unsupported or unavailable: Pure rejected: no exact device format for this PCM stream
     Exact match: 120137 frames, 197 frames of leading delay
     48000 Hz 32-bit unsupported or unavailable: Pure rejected: no exact device format for this PCM stream
+## 28 Build a small file-only FFmpeg runtime from pinned source
+    Init through first frame (ms after wWinMain) 78
+    Idle working set KiB 14120
+    Elapsed seconds 6.187
+    Sampled playback peak KiB 22244
+    CPU % of 8 logical CPUs 0.53666
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 28.0271
+    Filter and sort ms 66.9382 hits 3664
+    Init through first frame (ms after wWinMain) 93
+    Idle working set KiB 14184
+    Elapsed seconds 60.359
+    Sampled playback peak KiB 22116
+    CPU % of 8 logical CPUs 0.0938396
+    Starvation observations 0
+    Transitions 0
+    Disk-backed load + sort ms 309.095 songs 100004 working set KiB 34028
+    Filter ms 71.9659 matches 3664
+    Native idle 100004 tracks at 1307x878 pixels, 38160 KiB
+    Exact match: 110387 frames, 197 frames of leading delay
+    44100 Hz 16-bit 220774 frames exact across two tracks, 1434 frames of trailing digital zero
+    Exact match: 120137 frames, 197 frames of leading delay
+    48000 Hz 16-bit 240274 frames exact across two tracks, 1646 frames of trailing digital zero
+    Exact match: 110387 frames, 197 frames of leading delay
+    44100 Hz 24-bit 220774 frames exact across two tracks, 1434 frames of trailing digital zero
+    Exact match: 120137 frames, 197 frames of leading delay
+    48000 Hz 24-bit 240274 frames exact across two tracks, 1646 frames of trailing digital zero
+    Exact match: 110387 frames, 197 frames of leading delay
+    44100 Hz 32-bit unsupported or unavailable: Pure rejected: no exact device format for this PCM stream
+    Exact match: 120137 frames, 197 frames of leading delay
+    48000 Hz 32-bit unsupported or unavailable: Pure rejected: no exact device format for this PCM stream
