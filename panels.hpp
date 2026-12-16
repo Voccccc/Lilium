@@ -3,6 +3,7 @@
 enum class View {
   Library,
   Settings,
+  About,
   Updates,
   Sound,
   Equalizer,
@@ -85,6 +86,10 @@ void openPanel(View p) {
   animating = -1;
   if (p == View::Sound && panel != View::Equalizer && panel != View::Sound)
     soundParent = panel;
+  if (p != panel) {
+    logoClicks = 0;
+    startMotion(p != View::Library && p != View::About ? 8 : 0);
+  }
   panel = p;
   panelTop = 0;
   panelFocus = -1;
@@ -109,9 +114,9 @@ void backPanel() {
   }
   openPanel(panel == View::Parametric  ? View::Equalizer
             : panel == View::Equalizer ? View::Sound
-            : panel == View::Updates || panel == View::Files ||
-                    panel == View::Path || panel == View::Outputs ||
-                    panel == View::Sound
+            : panel == View::About || panel == View::Updates ||
+                    panel == View::Files || panel == View::Path ||
+                    panel == View::Outputs || panel == View::Sound
                 ? View::Settings
                 : View::Library);
 }
@@ -193,9 +198,28 @@ W buildOptions() {
           redraw();
         },
         light);
+    row(
+        L"Dynamic color", L"Match the player to the album cover",
+        [] {
+          dynamicColor = !dynamicColor;
+          InvalidateRect(searchBox, nullptr, TRUE);
+          redraw();
+        },
+        dynamicColor);
+    row(
+        L"Vector", L"Let the seek bar move with the music",
+        [] {
+          player.visualize = !player.visualize;
+          syncVector();
+          redraw();
+        },
+        player.visualize.load());
+    go(L"About Lilium", updates::current, View::About);
     go(L"Software updates", W(L"Lilium ") + updates::current, View::Updates);
     return L"Settings";
   }
+  case View::About:
+    return logoClicks >= 7 ? L"Elfenlied" : L"About";
   case View::Updates:
     return L"Software updates";
   case View::Files:

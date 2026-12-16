@@ -328,3 +328,9 @@
     Transitions 5
     Sort 100k ms 27.6991
     Filter and sort ms 61.9517 hits 3664
+
+## 34 Alpha 2 UI and Vector
+
+Release x64 on the same local machine. The short muted six-second benchmark used 0.419% CPU at the original 200 ms paint cadence. With Vector enabled and a 33 ms paint interval it measured 0.353% CPU and a sampled playback peak of 21,996 KiB. Both recorded five transitions and zero starvation observations. These single offscreen runs cannot establish the incremental CPU cost or desktop performance. A separate hidden native idle run with 100,004 tracks measured 36,084 KiB at 1044 × 701 and 493 ms from process creation to first paint.
+
+With Vector enabled, the nonzero two-track Pure packet tests matched every frame at 16 and 24 bits at both 44.1 and 48 kHz. The default device rejected 32-bit formats. Physical output remains unmeasured.

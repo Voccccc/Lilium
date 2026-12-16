@@ -19,6 +19,7 @@ struct Accessible : IAccessible {
     items.push_back({L"Lilium " + now().title, rc, ROLE_SYSTEM_CLIENT, 0});
     POINT p{};
     ClientToScreen(h, &p);
+    p.y += captionPixels();
     for (auto &hit : hits) {
       auto b = hit.box;
       items.push_back(

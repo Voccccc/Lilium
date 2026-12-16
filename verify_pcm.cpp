@@ -109,6 +109,7 @@ int wmain(int argc, wchar_t **argv) {
           continue;
         Player p;
         p.volume = 0;
+        p.visualize = true;
         // An unaligned boundary exposes any padding inserted between files.
         raw.insert(raw.end(), decoded.begin(), decoded.end());
         p.observed.resize(raw.size() + hz * stride, 0xcd);

@@ -1,8 +1,12 @@
-# Lilium 0.2.0 Alpha 1
+# Lilium 0.2.0 Alpha 2
 
 A portable music player for Windows 10 and 11 on x64. Extract the entire Windows ZIP, open **Lilium.exe** and drop in a music folder. Start in Shared mode. **Lower your hardware volume before enabling Pure**, which bypasses the player volume and effects.
 
 ### What to try
+
+- In Settings, enable **Vector** and drag the moving playback bar to seek.
+- Try **Dynamic color** with different covers and in both light and dark mode.
+- Resize the window, switch display scales and explore About Lilium.
 
 - Browse a local library, play an album and check embedded cover art.
 - Open Acoustics and try Warm, Vocals or Bright. Enable Depth to adjust the bass.

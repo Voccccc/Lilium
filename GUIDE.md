@@ -34,3 +34,9 @@ Choose Settings → Software updates → Check for updates. The check contacts G
 | Ctrl + Left / Right | Seek five seconds |
 | + / - | Shared volume |
 | Q / Delete | Append selection or remove queue entry |
+
+## Appearance
+
+Open Settings to turn on **Dynamic color** for cover-inspired accents, window colors and playback backgrounds. Tracks without artwork use the original violet palette. **Vector** adds a live waveform to the seek bar. Click or drag anywhere along it as usual. Both options start off. Panel, tab and play-button motion follows the Windows animation preference.
+
+About Lilium displays the installed build. The hidden page features an English adaptation of Eduard Mörike’s [Elfenlied](https://de.wikisource.org/wiki/Elfenlied) and an AI-generated fan illustration of Nana from Lynn Okamoto’s *Elfen Lied*. Character rights belong to the respective rights holders.

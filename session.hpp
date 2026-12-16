@@ -72,6 +72,8 @@ void restore() {
   device = options[L"device"];
   pure = val(L"pure");
   light = val(L"light");
+  dynamicColor = val(L"dynamicColor");
+  player.visualize = val(L"vector");
   online = val(L"online");
   searchReleases = val(L"releaseSearch");
   shuffleOn = val(L"shuffle");
@@ -100,6 +102,8 @@ void persist() {
   options[L"pure"] = to_wstring(pure);
   options[L"online"] = to_wstring(online);
   options[L"releaseSearch"] = to_wstring(searchReleases);
+  options[L"dynamicColor"] = to_wstring(dynamicColor);
+  options[L"vector"] = to_wstring(player.visualize.load());
   options[L"light"] = to_wstring(light);
   options[L"shuffle"] = to_wstring(shuffleOn);
   options[L"repeat"] = to_wstring(repeatMode);

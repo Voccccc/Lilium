@@ -209,6 +209,30 @@ inline Devices devices() {
   return v;
 }
 struct Player {
+  atomic_bool visualize = false;
+  array<atomic<float>, 48> envelope{};
+  void observe(const BYTE *data, int n, int block, bool pure,
+               int bits) noexcept {
+    if (!visualize.load(memory_order_relaxed) || !n)
+      return;
+    for (int k = 0; k < 48; k++) {
+      float peak = 0;
+      for (int i = k * n / 48; i < (k + 1) * n / 48; i += 2) {
+        for (int c = 0; c < block; c += bits / 8) {
+          float sample;
+          auto p = data + i * block + c;
+          if (pure) {
+            int32_t word = 0;
+            memcpy(reinterpret_cast<BYTE *>(&word) + 4 - bits / 8, p, bits / 8);
+            sample = word / 2147483648.f;
+          } else
+            memcpy(&sample, p, 4);
+          peak = max(peak, abs(sample));
+        }
+      }
+      envelope[k].store(min(peak, 1.f), memory_order_relaxed);
+    }
+  }
 #ifdef LILIUM_PACKET_TEST
   vector<BYTE> observed;
   size_t recorded = 0;
@@ -269,6 +293,8 @@ struct Player {
     stop = paused = done = finished = false;
     position = ms;
     head = tail = drops = 0;
+    for (auto &v : envelope)
+      v = 0;
     advance = 0;
     ready = false;
     signal.clear();
@@ -467,6 +493,7 @@ struct Player {
               endpoint::packet(out, ring.data(), cap, t % cap, n, requested,
                                block, pure, volume.load(),
                                pure ? nullptr : &live);
+              observe(out, n, block, pure, bits);
 #ifdef LILIUM_PACKET_TEST
               // Verification build only. Reserve storage before starting the
               // stream.

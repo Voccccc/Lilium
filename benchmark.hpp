@@ -15,7 +15,9 @@ inline double cpuTime() {
   return secs(c) + secs(d);
 }
 inline int benchmark(ULONGLONG start, bool soak = false) {
-  ofstream log(soak ? "soak.txt" : "measurements.txt");
+  ofstream log(player.visualize ? "vector-benchmark.txt"
+               : soak           ? "soak.txt"
+                                : "measurements.txt");
   auto frame = [](bool save) {
     Bitmap bmp(1040, 700);
     {
@@ -84,7 +86,7 @@ inline int benchmark(ULONGLONG start, bool soak = false) {
           progress(g, 1040, 700);
       }
       peak = max(peak, memoryKB());
-      Sleep(200);
+      Sleep(player.visualize ? 33 : 200);
     }
     player.cancel();
     double seconds = (GetTickCount64() - begin) * .001;
