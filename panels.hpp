@@ -126,7 +126,7 @@ W buildOptions() {
   case View::Files:
     row(L"Watch a folder", L"Keep music in this folder up to date", folder);
     row(
-        L"Online artwork", L"Look up releases with MusicBrainz",
+        L"Online artwork", L"Use release IDs with Cover Art Archive",
         [] {
           online = !online;
           if (current >= 0)
@@ -134,6 +134,16 @@ W buildOptions() {
           redraw();
         },
         online);
+    if (online)
+      row(
+          L"Find missing releases", L"Send album and artist to MusicBrainz",
+          [] {
+            searchReleases = !searchReleases;
+            if (current >= 0)
+              artwork(now());
+            redraw();
+          },
+          searchReleases);
     row(L"Choose artwork", L"Set a cover for the current track", [] {
       if (current < 0) {
         MessageBox(win, L"Choose a track first.", L"Artwork", MB_OK);

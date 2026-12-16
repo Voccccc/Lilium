@@ -66,6 +66,7 @@ void restore() {
   pure = val(L"pure");
   light = val(L"light");
   online = val(L"online");
+  searchReleases = val(L"releaseSearch");
   shuffleOn = val(L"shuffle");
   repeatMode = val(L"repeat");
   player.volume = val(L"volume");
@@ -87,6 +88,7 @@ void persist() {
   options[L"device"] = device;
   options[L"pure"] = to_wstring(pure);
   options[L"online"] = to_wstring(online);
+  options[L"releaseSearch"] = to_wstring(searchReleases);
   options[L"light"] = to_wstring(light);
   options[L"shuffle"] = to_wstring(shuffleOn);
   options[L"repeat"] = to_wstring(repeatMode);

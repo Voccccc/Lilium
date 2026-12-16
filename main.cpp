@@ -12,7 +12,7 @@ using namespace Gdiplus;
 Catalog catalog;
 Database prefs;
 fs::path home;
-bool online = false;
+bool online = false, searchReleases = false;
 unsigned artGeneration = 0;
 thread artThread;
 mutex artMutex;
@@ -21,7 +21,7 @@ bool exiting = false;
 struct Request {
   Track track;
   W overridePath;
-  bool network;
+  bool network, search;
   unsigned id;
 };
 Request pending;
@@ -39,8 +39,8 @@ void artLoop() {
       pending.id = 0;
     }
     try {
-      auto result =
-          discover(job.track, job.overridePath, job.network, home / L"covers");
+      auto result = discover(job.track, job.overridePath, job.network,
+                             job.search, home / L"covers");
       lock_guard guard(artMutex);
       incoming = std::move(result);
       PostMessage(catalog.target, indexed + 1, job.id, 0);
@@ -81,7 +81,7 @@ void artwork(Track song) {
             [&](auto r) { path = r[0]; });
   {
     lock_guard guard(artMutex);
-    pending = {song, path, online, ++artGeneration};
+    pending = {song, path, online, searchReleases, ++artGeneration};
   }
   artCV.notify_one();
 }

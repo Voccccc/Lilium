@@ -58,3 +58,13 @@
     Transitions 5
     Sort 100k ms 11.1434
     Filter and sort ms 41.2881 hits 3664
+## 16 Match untagged releases conservatively with a separate privacy control
+    Init through first frame (ms after wWinMain) 63
+    Idle working set KiB 19080
+    Elapsed seconds 6.344
+    Sampled playback peak KiB 29084
+    CPU % of 8 logical CPUs 0.769674
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 10.7139
+    Filter and sort ms 43.8592 hits 3664

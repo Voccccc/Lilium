@@ -1,7 +1,7 @@
 #pragma once
 #include "catalog.hpp"
+#include "releases.hpp"
 #include <gdiplus.h>
-#include <regex>
 #include <shlwapi.h>
 #include <winhttp.h>
 using namespace Gdiplus;
@@ -13,7 +13,7 @@ struct Http {
   }
 };
 inline vector<BYTE> fetch(W host, W path) {
-  Http session{WinHttpOpen(L"Lilium/0.1 (Windows desktop player)",
+  Http session{WinHttpOpen(L"Lilium/0.2 (Windows desktop player)",
                            WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr,
                            0)};
   WinHttpSetTimeouts(session.h, 3500, 3500, 3500, 5000);
@@ -32,7 +32,11 @@ inline vector<BYTE> fetch(W host, W path) {
   vector<BYTE> v;
   BYTE buf[16384];
   DWORD n;
-  while (WinHttpReadData(req.h, buf, sizeof(buf), &n) && n) {
+  for (;;) {
+    if (!WinHttpReadData(req.h, buf, sizeof(buf), &n))
+      return {};
+    if (!n)
+      break;
     if (v.size() + n > 6000000)
       return {};
     v.insert(v.end(), buf, buf + n);
@@ -59,7 +63,7 @@ inline unique_ptr<Bitmap> decodeImage(BYTE *data, int n) {
   return thumbnail(img);
 }
 inline unique_ptr<Bitmap> discover(Track song, W manual, bool online,
-                                   fs::path cache) {
+                                   bool search, fs::path cache) {
   auto dir = fs::path(song.path).parent_path();
   if (!manual.empty()) {
     Bitmap img(manual.c_str());
@@ -83,10 +87,17 @@ inline unique_ptr<Bitmap> discover(Track song, W manual, bool online,
   auto id = m.tag("musicbrainz_albumid");
   if (id.empty())
     id = m.tag("MusicBrainz Album Id");
-  if (!regex_match(
-          id, wregex(L"[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")))
+  bool tagged = releases::valid(id);
+  auto albumArtist = m.tag("album_artist");
+  if (albumArtist.empty())
+    albumArtist = song.artist;
+  auto date = m.tag("date");
+  if (!tagged && (!search || song.album.empty() || albumArtist.empty()))
     return {};
-  auto path = cache / (id + L".jpg");
+  auto key = tagged ? id
+                    : to_wstring(hash<W>{}(albumArtist + L"\n" + song.album +
+                                           L"\n" + date));
+  auto path = cache / (key + L".jpg");
   {
     Bitmap img(path.c_str());
     if (auto b = thumbnail(img))
@@ -94,13 +105,25 @@ inline unique_ptr<Bitmap> discover(Track song, W manual, bool online,
   }
   if (!online)
     return {};
-  static auto last = 0ull;
-  if (GetTickCount64() - last < 1100)
-    Sleep(1100);
-  last = GetTickCount64();
-  if (fetch(L"musicbrainz.org", L"/ws/2/release/" + id + L"?fmt=json").empty())
+  static ULONGLONG next = 0;
+  auto now = GetTickCount64();
+  if (next > now + 1200)
     return {};
+  if (next > now)
+    Sleep(DWORD(next - now));
+  if (!tagged) {
+    auto bytes =
+        fetch(L"musicbrainz.org", releases::query(song.album, albumArtist));
+    next = GetTickCount64() + (bytes.empty() ? 60000 : 1100);
+    if (bytes.empty())
+      return {};
+    id = releases::match(wide(string(bytes.begin(), bytes.end())), song.album,
+                         albumArtist, date);
+    if (!releases::valid(id))
+      return {};
+  }
   auto data = fetch(L"coverartarchive.org", L"/release/" + id + L"/front-500");
+  next = GetTickCount64() + 1100;
   if (data.empty())
     return {};
   auto b = decodeImage(data.data(), data.size());
