@@ -20,9 +20,9 @@ class Live {
   std::array<float, 512> tmp{};
   Slot make(Settings settings) const {
     settings.restore = settings.replay = false;
-    return {Processor(rate, settings), settings.clarity + 2 * settings.depth +
-                                           4 * settings.balance +
-                                           8 * settings.eq};
+    return {Processor(rate, settings),
+            settings.clarity + 2 * settings.depth + 4 * settings.balance +
+                8 * settings.eq + 16 * settings.graphic};
   }
 
 public:

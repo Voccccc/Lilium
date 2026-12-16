@@ -63,6 +63,11 @@ void restore() {
                  g,
                  0};
   }
+  effects.graphic = val(L"graphic") != 0;
+  effects.depthAmount =
+      options.contains(L"depthAmount") ? clamp(val(L"depthAmount"), 0, 10) : 5;
+  for (int i = 0; i < 10; i++)
+    effects.bands[i] = clamp(val(L"band" + to_wstring(i)), -12, 12);
   device = options[L"device"];
   pure = val(L"pure");
   light = val(L"light");
@@ -86,6 +91,10 @@ void persist() {
                                    8 * s.balance + 16 * s.eq + 32 * s.replay) +
                         L" " + to_wstring(s.frequency) + L" " +
                         to_wstring(s.q) + L" " + to_wstring(s.gain);
+  options[L"graphic"] = to_wstring(s.graphic);
+  options[L"depthAmount"] = to_wstring(int(s.depthAmount));
+  for (int i = 0; i < 10; i++)
+    options[L"band" + to_wstring(i)] = to_wstring(int(s.bands[i]));
   options[L"device"] = device;
   options[L"pure"] = to_wstring(pure);
   options[L"online"] = to_wstring(online);

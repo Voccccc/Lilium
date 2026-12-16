@@ -370,84 +370,169 @@ void paint(Graphics &g, float w, float h) {
     icon(36, 38, L"\xE72B", 18, accent, backPanel);
     label(title, 68, 38, left - 128, 24, ink, false, true);
     icon(left - 35, 38, L"\xE711", 15, sub, [] { openPanel(View::Library); });
-    bool sound = panel == View::Sound || panel == View::Equalizer;
-    float start = sound ? 151 : 84;
-    if (sound) {
-      for (int j = 0; j < 17; j++) {
-        Pen curve(Color(70, 169, 112, 240), 1.f);
-        g.DrawBezier(&curve, 26.f, 104.f + j * .5f, left * .37f, 44.f + j * 5,
-                     left * .57f, 168.f - j * 6, left - 26, 89.f + j * 1.3f);
+    if (panel == View::Equalizer) { // Graphic equalizer shares its hit targets
+                                    // with keyboard and MSAA navigation.
+      const float margin = left < 460 ? 15 : 28, header = 99;
+      label(pure ? L"Pure mode bypasses these settings." : L"Graphic EQ",
+            margin, header, left - 110, pure ? 14 : 17, ink, false, !pure);
+      auto toggleEq = []() {
+        effects.graphic = !effects.graphic;
+        applyTone();
+      };
+      hit(left - margin - 55, header - 21, 60, 42, toggleEq);
+      hits.back().name = effects.graphic ? L"Equalizer on" : L"Equalizer off";
+      Pen rail(effects.graphic ? accent : sub, 22);
+      rail.SetStartCap(LineCapRound);
+      rail.SetEndCap(LineCapRound);
+      g.DrawLine(&rail, left - margin - 35, header, left - margin - 15, header);
+      SolidBrush thumb(effects.graphic && !light ? bg : white);
+      g.FillEllipse(&thumb, left - margin - (effects.graphic ? 23 : 43),
+                    header - 8, 16.f, 16.f);
+      float cell = (left - 2 * margin) / 4;
+      for (int k = 0; k < 4; k++) {
+        float a = margin + cell * k;
+        bool currentPreset = effects.bands == profiles[k];
+        hit(a, 133, cell, 38, [k] {
+          effects.bands = profiles[k];
+          effects.graphic = true;
+          applyTone();
+        });
+        hits.back().name = profileNames[k];
+        if (currentPreset) {
+          SolidBrush activeBrush(Color(42, 171, 115, 237));
+          g.FillRectangle(&activeBrush, a, 133.f, cell, 38.f);
+        }
+        label(profileNames[k], a, 152, cell, 14, currentPreset ? accent : sub,
+              true, currentPreset);
       }
-      label(pure ? L"Pure mode is on. Your settings are saved and bypassed."
-                 : L"Shape the sound to suit your music.",
-            25, 131, left - 50, 13, pure ? accent : sub);
-    }
-    int count = entries.size();
-    float rowHeight = clamp((h - start - 20) / max(count, 1), 59.f, 80.f);
-    panelVisible = max(1, int((h - start - 10) / rowHeight));
-    panelTop = clamp(panelTop, 0, max(0, count - panelVisible));
-    Pen line(Color(35, 161, 146, 192));
-    for (int j = 0; j < panelVisible && j + panelTop < count; ++j) {
-      int i = j + panelTop;
-      auto &o = entries[i];
-      float top = start + j * rowHeight, mid = top + rowHeight / 2;
-      g.DrawLine(&line, 28.f, top, left - 28, top);
-      bool slider = panel == View::Equalizer && i >= 1 && i <= 3;
-      if (o.action)
-        hit(14, top, slider ? left * .49f : left - 28, rowHeight,
-            [i] { invokeOption(i); });
-      if (o.action)
-        hits.back().name = o.name + L" " + o.detail +
-                           (o.value == 1   ? L" On"
-                            : o.value == 0 ? L" Off"
-                                           : L"");
-      if (i == panelFocus) {
-        Pen focus(accent, 2);
-        g.DrawLine(&focus, 18.f, mid - 16, 18.f, mid + 16);
+      float top = 225, bottom = h - 143, plotStart = margin + 29,
+            step = (left - plotStart - margin) / 10;
+      Pen grid(Color(42, 160, 139, 200), 1), zero(Color(125, 170, 147, 210), 1);
+      for (int d = -12; d <= 12; d += 6) {
+        float y = top + (bottom - top) * (12 - d) / 24;
+        g.DrawLine(d ? &grid : &zero, plotStart, y, left - margin, y);
+        label((d > 0 ? L"+" : L"") + to_wstring(d), margin - 5, y, 30, 11, sub,
+              true);
       }
-      float room = left - (o.value == -2 ? 56 : 117);
-      if (slider)
-        room = left * .5f - 30;
-      label(o.name, 30, o.detail.empty() ? mid : mid - 11, room,
-            o.value == -2 ? 14 : 17, ink, false, o.value != -2);
-      label(o.detail, 30, mid + 13, room, 13, sub);
-      if (slider) {
-        float a = left * .55f, len = left - a - 37, f = normalized(i);
-        Pen base(Color(80, 153, 133, 192), 3.f), progress(accent, 3.f);
-        g.DrawLine(&base, a, mid, a + len, mid);
-        g.DrawLine(&progress, a, mid, a + len * f, mid);
-        SolidBrush dot(accent);
-        g.FillEllipse(&dot, a + len * f - 6, mid - 6, 12.f, 12.f);
-        hits.push_back({RectF(a, mid - 18, len, 36),
-                        [i](float f) {
-                          adjust(i, f);
-                          applyTone();
-                          redraw();
-                        },
-                        o.name, ROLE_SYSTEM_SLIDER, i});
-      } else if (o.value >= 0) {
-        Color c = o.value ? accent
-                  : light ? Color(195, 189, 207)
-                          : Color(79, 72, 95);
-        Pen rail(c, 22);
-        rail.SetStartCap(LineCapRound);
-        rail.SetEndCap(LineCapRound);
-        g.DrawLine(&rail, left - 61, mid, left - 41, mid);
-        SolidBrush knob(o.value && !light ? bg : white);
-        float t = i == animating
-                      ? min(1.f, (GetTickCount64() - switched) / 135.f)
-                      : 1.f;
-        t = t * t * (3 - 2 * t);
-        g.FillEllipse(&knob, left - 69 + 20 * (o.value ? t : 1 - t), mid - 8,
-                      16.f, 16.f);
-      } else if (o.value == -1)
-        label(L"\xE76C", left - 64, mid, 34, 14, sub, true, false, true);
-    }
-    if (count > panelVisible) {
-      Pen indicator(accent, 3);
-      g.DrawLine(&indicator, left - 7, start + (h - start) * panelTop / count,
-                 left - 7,
-                 start + (h - start) * (panelTop + panelVisible) / count);
+      label(L"dB", margin - 5, top - 26, 30, 11, sub, true);
+      for (int k = 0; k < 10; k++) {
+        float center = plotStart + step * (k + .5f), v = effects.bands[k],
+              y = top + (bottom - top) * (12 - v) / 24;
+        Color tone = effects.graphic ? accent : sub;
+        Pen base(Color(75, 164, 145, 197), 3), level(tone, 3);
+        g.DrawLine(&base, center, top, center, bottom);
+        g.DrawLine(&level, center, (top + bottom) / 2, center, y);
+        W val = (v > 0 ? W(L"+") : W()) + to_wstring(int(v));
+        label(val, center - step / 2, top - 26, step, 12, v ? tone : sub, true,
+              true);
+        label(bandLabels[k], center - step / 2, bottom + 25, step,
+              left < 430 ? 11 : 13, ink, true);
+        SolidBrush knob(tone), notch(bg);
+        g.FillRectangle(&knob, center - 10, y - 6, 20.f, 12.f);
+        g.FillRectangle(&notch, center - 7, y - .7f, 14.f, 1.4f);
+        hits.push_back(
+            {RectF(center - step / 2, top - 8, step, bottom - top + 16),
+             [k](float f) {
+               adjust(k + 10, f);
+               applyTone();
+             },
+             W(bandLabels[k]) + L" Hz " + val + L" dB", ROLE_SYSTEM_SLIDER,
+             10 + k});
+      }
+      label(L"Bass", plotStart, bottom + 54, step * 3, 12, sub, true);
+      label(L"Midrange", plotStart + step * 3, bottom + 54, step * 4, 12, sub,
+            true);
+      label(L"Treble", plotStart + step * 7, bottom + 54, step * 3, 12, sub,
+            true);
+      g.DrawLine(&grid, margin, h - 62, left - margin, h - 62);
+      hit(margin, h - 58, left - 2 * margin, 54,
+          [] { openPanel(View::Parametric); });
+      hits.back().name = L"Advanced parametric equalizer";
+      label(L"Advanced", margin, h - 32, 100, 14, ink, false, true);
+      label(effects.eq ? L"Parametric EQ on   ›" : L"Parametric EQ   ›",
+            left - margin - 172, h - 32, 172, 14, accent, true);
+    } else {
+      bool sound = panel == View::Sound || panel == View::Parametric;
+      float start = sound ? 151 : 84;
+      if (sound) {
+        for (int j = 0; j < 17; j++) {
+          Pen curve(Color(70, 169, 112, 240), 1.f);
+          g.DrawBezier(&curve, 26.f, 104.f + j * .5f, left * .37f, 44.f + j * 5,
+                       left * .57f, 168.f - j * 6, left - 26, 89.f + j * 1.3f);
+        }
+        label(pure ? L"Pure mode is on. Your settings are saved and bypassed."
+                   : L"Shape the sound to suit your music.",
+              25, 131, left - 50, 13, pure ? accent : sub);
+      }
+      int count = entries.size();
+      float rowHeight = clamp((h - start - 20) / max(count, 1), 59.f, 80.f);
+      panelVisible = max(1, int((h - start - 10) / rowHeight));
+      panelTop = clamp(panelTop, 0, max(0, count - panelVisible));
+      Pen line(Color(35, 161, 146, 192));
+      for (int j = 0; j < panelVisible && j + panelTop < count; ++j) {
+        int i = j + panelTop;
+        auto &o = entries[i];
+        float top = start + j * rowHeight, mid = top + rowHeight / 2;
+        g.DrawLine(&line, 28.f, top, left - 28, top);
+        bool slider = (panel == View::Parametric && i >= 1 && i <= 3) ||
+                      (panel == View::Sound && effects.depth && i == 3);
+        int id = panel == View::Sound ? 5 : i;
+        if (o.action)
+          hit(14, top, slider ? left * .49f : left - 28, rowHeight,
+              [i] { invokeOption(i); });
+        if (o.action)
+          hits.back().name = o.name + L" " + o.detail +
+                             (o.value == 1   ? L" On"
+                              : o.value == 0 ? L" Off"
+                                             : L"");
+        if (i == panelFocus) {
+          Pen focus(accent, 2);
+          g.DrawLine(&focus, 18.f, mid - 16, 18.f, mid + 16);
+        }
+        float room = left - (o.value == -2 ? 56 : 117);
+        if (slider)
+          room = left * .5f - 30;
+        label(o.name, 30, o.detail.empty() ? mid : mid - 11, room,
+              o.value == -2 ? 14 : 17, ink, false, o.value != -2);
+        label(o.detail, 30, mid + 13, room, 13, sub);
+        if (slider) {
+          float a = left * .55f, len = left - a - 37, f = normalized(id);
+          Pen base(Color(80, 153, 133, 192), 3.f), progress(accent, 3.f);
+          g.DrawLine(&base, a, mid, a + len, mid);
+          g.DrawLine(&progress, a, mid, a + len * f, mid);
+          SolidBrush dot(accent);
+          g.FillEllipse(&dot, a + len * f - 6, mid - 6, 12.f, 12.f);
+          hits.push_back({RectF(a, mid - 18, len, 36),
+                          [id](float f) {
+                            adjust(id, f);
+                            applyTone();
+                            redraw();
+                          },
+                          o.name, ROLE_SYSTEM_SLIDER, id});
+        } else if (o.value >= 0) {
+          Color c = o.value ? accent
+                    : light ? Color(195, 189, 207)
+                            : Color(79, 72, 95);
+          Pen rail(c, 22);
+          rail.SetStartCap(LineCapRound);
+          rail.SetEndCap(LineCapRound);
+          g.DrawLine(&rail, left - 61, mid, left - 41, mid);
+          SolidBrush knob(o.value && !light ? bg : white);
+          float t = i == animating
+                        ? min(1.f, (GetTickCount64() - switched) / 135.f)
+                        : 1.f;
+          t = t * t * (3 - 2 * t);
+          g.FillEllipse(&knob, left - 69 + 20 * (o.value ? t : 1 - t), mid - 8,
+                        16.f, 16.f);
+        } else if (o.value == -1)
+          label(L"\xE76C", left - 64, mid, 34, 14, sub, true, false, true);
+      }
+      if (count > panelVisible) {
+        Pen indicator(accent, 3);
+        g.DrawLine(&indicator, left - 7, start + (h - start) * panelTop / count,
+                   left - 7,
+                   start + (h - start) * (panelTop + panelVisible) / count);
+      }
     }
   } else if (!compact) {
     lily(g, 42, 37, 31, accent);
@@ -595,9 +680,7 @@ void paint(Graphics &g, float w, float h) {
     SolidBrush dot(white);
     g.FillEllipse(&dot, end - 4, y - 4, 8.f, 8.f);
     hits.push_back({RectF(a, y - 10, len, 20), fn,
-                    len == 115 ? L"Volume " + to_wstring(player.volume.load())
-                               : L"Seek " + stamp(player.position),
-                    ROLE_SYSTEM_SLIDER});
+                    L"Seek " + stamp(player.position), ROLE_SYSTEM_SLIDER});
   };
   float y = h - 145;
   bar(left + 40, y, right - 80,
@@ -638,25 +721,42 @@ void paint(Graphics &g, float w, float h) {
            play(current, player.position);
          redraw();
        });
-  hit(x - 142, h - 46, 128, 37, [] { openPanel(View::Sound); });
+  // Separate navigation from level adjustment with a divider and independent
+  // targets.
+  float split = left + right * .39f, base = h - 27;
+  Pen divider(Color(65, 234, 216, 255), 1);
+  g.DrawLine(&divider, split, base - 14, split, base + 14);
+  float nav = left + (split - left) / 2;
+  hit(nav - 60, base - 18, 120, 36, [] { openPanel(View::Sound); });
   hits.back().name = L"Lilium Acoustics";
+  Color activeColor = panel == View::Sound || panel == View::Equalizer
+                          ? Color(226, 188, 255)
+                          : white;
   for (int i = 0; i < 5; i++) {
     float half[] = {3, 6, 9, 5, 3};
-    Pen level(white, 1.8f);
-    g.DrawLine(&level, x - 128 + i * 4, h - 27 - half[i], x - 128 + i * 4,
-               h - 27 + half[i]);
+    Pen level(activeColor, 1.8f);
+    g.DrawLine(&level, nav - 48 + i * 4, base - half[i], nav - 48 + i * 4,
+               base + half[i]);
   }
-  label(L"Acoustics", x - 105, h - 27, 86, 13, white, true, true);
+  label(L"Acoustics", nav - 26, base, 84, 14, activeColor, true, true);
   if (pure) {
-    label(L"PURE", x + 16, h - 27, 106, 12, soft, true, true);
-    hit(x + 16, h - 45, 106, 35, [] { openPanel(View::Path); });
-    hits.back().name = L"Signal path";
-  }
-  if (!pure)
-    bar(x - 14, h - 27, 115, player.volume / 100.f, [](float f) {
+    label(L"Pure   ·   Fixed volume", split + 6, base, w - split - 12, 13,
+          white, true, true);
+    hit(split + 6, base - 18, w - split - 12, 36,
+        [] { openPanel(View::Path); });
+    hits.back().name = L"Signal path. Pure, fixed volume";
+  } else {
+    float start = split + 24, end = w - 30, level = end - start;
+    label(L"Volume", start, base - 9, 80, 13, white, false, true);
+    label(to_wstring(player.volume.load()) + L"%", end - 45, base - 9, 52, 12,
+          soft, true);
+    bar(start, base + 9, level, player.volume / 100.f, [](float f) {
       player.volume = int(f * 100);
       redraw();
     });
+    hits.back().parameterIndex = 4;
+    hits.back().name = L"Volume " + to_wstring(player.volume.load()) + L"%";
+  }
   if (keyboard >= 0 && keyboard < int(hits.size())) {
     Pen focus(accent, 2);
     auto b = hits[keyboard].box;
@@ -818,7 +918,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   case WM_LBUTTONUP:
     if (dragKind >= 0) {
       int kind = dragKind;
-      auto f = clamp((a - dragBounds.X) / dragBounds.Width, 0.f, 1.f);
+      auto f = sliderPosition(a, b);
       dragKind = -1;
       ReleaseCapture();
       if (!kind && current >= 0) {
@@ -830,7 +930,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
           KillTimer(win, 1);
         }
       }
-      if (kind > 0 && kind < 4) {
+      if (kind > 0 && kind != 4) {
         adjust(kind, f);
         applyTone();
       }
@@ -841,7 +941,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return 0;
   case WM_MOUSEMOVE: {
     if (dragKind >= 0) {
-      dragFraction = clamp((a - dragBounds.X) / dragBounds.Width, 0.f, 1.f);
+      dragFraction = sliderPosition(a, b);
       if (dragKind == 4)
         player.volume = int(dragFraction * 100);
       else if (dragKind > 0)
@@ -868,9 +968,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       auto hit = hits[i];
       if (hit.role == ROLE_SYSTEM_SLIDER) {
         dragBounds = hit.box;
-        dragKind = hit.parameterIndex     ? hit.parameterIndex
-                   : hit.box.Width == 115 ? 4
-                                          : 0;
+        dragKind = hit.parameterIndex;
         SetCapture(win);
         SendMessage(win, WM_MOUSEMOVE, wp, lp);
         return 0;
@@ -974,12 +1072,16 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
       }
       if (hits[keyboard].role == ROLE_SYSTEM_SLIDER &&
-          (wp == VK_LEFT || wp == VK_RIGHT)) {
-        int delta = wp == VK_LEFT ? -1 : 1;
-        if (int i = hits[keyboard].parameterIndex) {
-          hits[keyboard].fn(clamp(normalized(i) + delta * .02f, 0.f, 1.f));
-        } else if (hits[keyboard].box.Width == 115)
+          (wp == VK_LEFT || wp == VK_RIGHT || wp == VK_UP || wp == VK_DOWN)) {
+        int delta = wp == VK_LEFT || wp == VK_DOWN ? -1 : 1;
+        int i = hits[keyboard].parameterIndex;
+        if (i == 4)
           player.volume = clamp(player.volume.load() + 5 * delta, 0, 100);
+        else if (i)
+          hits[keyboard].fn(clamp(normalized(i) + delta * (i >= 10  ? 1.f / 24
+                                                           : i == 5 ? .1f
+                                                                    : .02f),
+                                  0.f, 1.f));
         else if (current >= 0)
           play(current, clamp(player.position.load() + 5000 * delta, 0,
                               max(0, now().duration - 1)));
@@ -1220,8 +1322,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     if (bmp.Save(L"preview.png", &png, nullptr) != Ok)
       return 1;
     effects.depth = true;
-    effects.eq = true;
-    effects.gain = 2.5f;
+    effects.graphic = true;
+    effects.bands = profiles[1];
     for (auto p : {View::Sound, View::Settings, View::Equalizer}) {
       panel = p;
       if (p == View::Settings)
@@ -1277,6 +1379,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     auto verify = [&] {
       Bitmap bitmap(1040, 700);
       Graphics graphics(&bitmap);
+      effects.depth = false;
       auto render = [&] { paint(graphics, 1040, 700); };
       render();
       SendMessage(win, WM_KEYDOWN, 'A', 0);
@@ -1293,15 +1396,42 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       focusControl(int(index - hits.begin()), true);
       if (before == effects.depth)
         return 22;
+      render();
+      if (none_of(hits.begin(), hits.end(),
+                  [](auto &h) { return h.parameterIndex == 5; }))
+        return 31;
       effects.depth = before;
+      render();
       invokeOption(5);
       render();
       if (panel != View::Equalizer)
         return 23;
+      if (count_if(hits.begin(), hits.end(),
+                   [](auto &h) { return h.parameterIndex >= 10; }) != 10)
+        return 32;
+      auto band = find_if(hits.begin(), hits.end(),
+                          [](auto &h) { return h.parameterIndex == 10; });
+      effects.bands[0] = 0;
+      focusControl(int(band - hits.begin()), false);
+      SendMessage(win, WM_KEYDOWN, VK_UP, 0);
+      if (effects.bands[0] != 1 || !effects.graphic)
+        return 33;
+      auto advanced = find_if(hits.begin(), hits.end(), [](auto &h) {
+        return h.name.starts_with(L"Advanced");
+      });
+      if (advanced == hits.end())
+        return 34;
+      focusControl(int(advanced - hits.begin()), true);
+      render();
       if (count_if(hits.begin(), hits.end(), [](const auto &h) {
-            return h.role == ROLE_SYSTEM_SLIDER && h.parameterIndex;
+            return h.role == ROLE_SYSTEM_SLIDER && h.parameterIndex > 0 &&
+                   h.parameterIndex <= 3;
           }) != 3)
         return 24;
+      backPanel();
+      render();
+      if (panel != View::Equalizer)
+        return 35;
       SendMessage(win, WM_KEYDOWN, VK_ESCAPE, 0);
       render();
       if (panel != View::Sound)

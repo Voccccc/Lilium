@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -10,22 +11,30 @@ struct Settings {
   bool restore = false, clarity = false, depth = false, balance = false,
        eq = false, replay = false;
   float frequency = 1000, q = 1, gain = 0, replayDb = 0;
+  float depthAmount = 5;
+  bool graphic = false;
+  std::array<float, 10> bands{};
 };
 
 class Processor {
-  enum class Kind { high, band, peak };
+  enum class Kind { high, band, peak, graphicPeak };
   struct Filter {
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
     double z1[2]{}, z2[2]{};
 
     void setup(Kind kind, double rate, double hz, double q, double db = 0) {
-      const double w = 2 * std::numbers::pi * std::min(hz / rate, .46);
+      // Graphic centers have already passed a strict Nyquist check.
+      const double ratio = hz / rate;
+      const double w =
+          2 * std::numbers::pi *
+          (kind == Kind::graphicPeak ? ratio : std::min(ratio, .46));
       const double c = std::cos(w), alpha = std::sin(w) / (2 * q);
       const double A = std::pow(10., db / 40);
       const double scale = 1 / (1 + alpha / A);
       a1 = -2 * c * scale;
       a2 = (1 - alpha / A) * scale;
       switch (kind) {
+      case Kind::graphicPeak:
       case Kind::peak:
         b0 = (1 + alpha * A) * scale;
         b1 = a1;
@@ -52,11 +61,31 @@ class Processor {
 
   Settings s;
   Filter bass, presence, equalizer, source[2], detector[4], synthesis[4];
+  std::array<Filter, 10> graphic;
+  int activeBands = 0;
+  int peakFrames = 0;
+  double previousPeak = 0, windowPeak = 0, protection = 1;
   double replayGain, fast, slow, slew;
   double level = 0, trim = 1, midPower = 0, airPower = 0, instant = 0, mix = 0;
   int hold = 0, guard;
 
   static double unit(double x) { return std::clamp(x, 0., 1.); }
+
+  double protect(double left, double right) {
+    // Link both channels. Keep at least one full window of peak history
+    // so gain stays steady between successive bass crests.
+    if (peakFrames == guard) {
+      previousPeak = windowPeak;
+      windowPeak = 0;
+      peakFrames = 0;
+    }
+    ++peakFrames;
+    windowPeak = std::max({windowPeak, std::abs(left), std::abs(right)});
+    const double peak = std::max(previousPeak, windowPeak);
+    const double ceiling = peak > .985 ? .985 / peak : 1;
+    protection = std::min(ceiling, protection + slew * (1 - protection));
+    return protection;
+  }
   static double cascade(Filter (&stages)[4], int ch, double x) {
     for (auto &f : stages)
       x = f.run(ch, x);
@@ -108,7 +137,19 @@ public:
     equalizer.setup(Kind::peak, rate, std::max(10.f, s.frequency),
                     std::clamp(s.q, .1f, 20.f),
                     std::clamp(s.gain, -24.f, 24.f));
-    bass.setup(Kind::peak, rate, 75, .55, 4.5);
+    s.depth = s.depth && s.depthAmount > 0;
+    if (s.depth)
+      bass.setup(Kind::peak, rate, 75, .55, .9 * std::min(s.depthAmount, 10.f));
+    if (s.graphic) {
+      constexpr int centers[]{31,   62,   125,  250,  500,
+                              1000, 2000, 4000, 8000, 16000};
+      for (int i = 0; i < 10; ++i) {
+        const double gain = std::clamp(s.bands[i], -12.f, 12.f);
+        if (gain != 0 && 2 * centers[i] < rate)
+          graphic[activeBands++].setup(Kind::graphicPeak, rate, centers[i],
+                                       std::numbers::sqrt2, gain);
+      }
+    }
     presence.setup(Kind::peak, rate, 3600, .7, 2.2);
     for (auto &f : source)
       f.setup(Kind::band, rate, 6300, 1.6);
@@ -121,7 +162,8 @@ public:
   }
 
   void process(float *interleavedStereo, int frames) {
-    if (!(s.restore || s.clarity || s.depth || s.balance || s.eq || s.replay))
+    if (!(s.restore || s.clarity || s.depth || s.balance || s.eq || s.replay ||
+          activeBands))
       return;
     for (int i = 0; i < frames; ++i, interleavedStereo += 2) {
       double v[2]{interleavedStereo[0], interleavedStereo[1]};
@@ -147,14 +189,11 @@ public:
           x = bass.run(ch, x);
         if (s.eq)
           x = equalizer.run(ch, x);
+        for (int j = 0; j < activeBands; ++j)
+          x = graphic[j].run(ch, x);
         x *= trim * replayGain;
       }
-      double scale = 1;
-      if (s.depth) {
-        const double peak = std::max(std::abs(v[0]), std::abs(v[1]));
-        if (peak > .9)
-          scale = (1 - .1 / (1 + 10 * (peak - .9))) / peak;
-      }
+      const double scale = (s.depth || activeBands) ? protect(v[0], v[1]) : 1;
       for (int ch = 0; ch < 2; ++ch)
         interleavedStereo[ch] = float(scale * v[ch]);
     }

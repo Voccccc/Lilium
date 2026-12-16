@@ -175,3 +175,13 @@
     Transitions 5
     Sort 100k ms 42.049
     Filter and sort ms 69.8201 hits 3664
+## 24 Add ten-band EQ, adjustable Depth and distinct volume controls
+    Init through first frame (ms after wWinMain) 78
+    Idle working set KiB 19160
+    Elapsed seconds 6.375
+    Sampled playback peak KiB 29512
+    CPU % of 8 logical CPUs 0.796569
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 43.9898
+    Filter and sort ms 97.5907 hits 3664

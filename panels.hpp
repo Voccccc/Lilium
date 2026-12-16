@@ -3,6 +3,7 @@ enum class View {
   Settings,
   Sound,
   Equalizer,
+  Parametric,
   Playlists,
   Outputs,
   Path,
@@ -14,16 +15,44 @@ ULONGLONG switched = 0;
 float dragFraction = -1;
 int dragKind = -1;
 RectF dragBounds;
+constexpr array<array<float, 10>, 4> profiles{
+    {{},
+     {3, 3, 2, 1, 0, 0, -1, -1, 0, 0},
+     {-2, -2, -1, 0, 1, 2, 3, 2, 0, -1},
+     {-1, -1, 0, 0, 0, 1, 1, 2, 3, 2}}};
+constexpr const wchar_t *profileNames[] = {L"Flat", L"Warm", L"Vocals",
+                                           L"Bright"};
+constexpr const wchar_t *bandLabels[] = {L"31", L"62", L"125", L"250", L"500",
+                                         L"1k", L"2k", L"4k",  L"8k",  L"16k"};
+float sliderPosition(float a, float b) {
+  return clamp(dragKind >= 10
+                   ? 1.f - (b - dragBounds.Y - 8) / (dragBounds.Height - 16)
+                   : (a - dragBounds.X) / dragBounds.Width,
+               0.f, 1.f);
+}
 float parameter(int i) {
   return i == 1 ? effects.frequency : i == 2 ? effects.gain : effects.q;
 }
 float normalized(int i) {
+  if (i == 5)
+    return effects.depthAmount / 10;
+  if (i >= 10)
+    return (effects.bands[i - 10] + 12) / 24;
   auto v = parameter(i);
   return i == 2   ? (v + 24) / 48
          : i == 1 ? logf(v / 20) / logf(1000)
                   : logf(v / .1f) / logf(200);
 }
 void adjust(int i, float f) {
+  if (i == 5) {
+    effects.depthAmount = roundf(f * 10);
+    return;
+  }
+  if (i >= 10) {
+    effects.bands[i - 10] = roundf(f * 24) - 12;
+    effects.graphic = true;
+    return;
+  }
   float v = i == 2   ? roundf((f * 48 - 24) * 2) / 2
             : i == 1 ? roundf(20 * powf(1000, f))
                      : roundf(powf(200, f)) / 10;
@@ -75,7 +104,8 @@ void backPanel() {
     openPanel(soundParent);
     return;
   }
-  openPanel(panel == View::Equalizer ? View::Sound
+  openPanel(panel == View::Parametric  ? View::Equalizer
+            : panel == View::Equalizer ? View::Sound
             : panel == View::Files || panel == View::Path ||
                     panel == View::Outputs || panel == View::Sound
                 ? View::Settings
@@ -215,16 +245,20 @@ W buildOptions() {
     flag(L"Restore", L"Bring out delicate high notes", &effects.restore);
     flag(L"Clarity", L"Give vocals a little more presence", &effects.clarity);
     flag(L"Depth", L"Add warmth and weight to bass", &effects.depth);
+    if (effects.depth)
+      row(L"Bass level   " + to_wstring(int(effects.depthAmount)) + L" / 10",
+          L"Reset to 5", [] {
+            effects.depthAmount = 5;
+            applyTone();
+          });
     flag(L"Balance", L"Smooth out changes in loudness", &effects.balance);
     flag(L"ReplayGain", L"Use the level stored in each track", &effects.replay);
-    go(L"Equalizer",
-       effects.eq ? number(effects.frequency) + L" Hz   ·   " +
-                        number(effects.gain) + L" dB"
-                  : L"Fine-tune a frequency range",
-       View::Equalizer);
+    go(L"Equalizer", L"10 bands and listening presets", View::Equalizer);
     return L"Lilium Acoustics";
-  case View::Equalizer: {
-    flag(L"Equalizer", L"Apply your custom tone settings", &effects.eq);
+  case View::Equalizer:
+    return L"Equalizer";
+  case View::Parametric: {
+    flag(L"Parametric EQ", L"Apply your custom tone settings", &effects.eq);
     auto param = [&](W name, W desc, float *value, float lo, float hi, W unit) {
       row(name + L"    " + number(*value) + unit, desc, [=] {
         auto text = ask(name + L"   (" + number(lo) + L" to " + number(hi) +
@@ -257,7 +291,7 @@ W buildOptions() {
       effects.gain = 0;
       applyTone();
     });
-    return L"Equalizer";
+    return L"Parametric EQ";
   }
   case View::Playlists:
     row(L"Open a playlist", L"Add M3U, M3U8 or CUE tracks to the queue", [] {

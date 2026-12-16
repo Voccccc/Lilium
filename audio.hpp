@@ -241,7 +241,9 @@ struct Player {
       if (active & 4)
         detail += L" · Balance";
       if (active & 8)
-        detail += L" · EQ";
+        detail += L" · Parametric EQ";
+      if (active & 16)
+        detail += L" · Graphic EQ";
     }
     return detail;
   }
@@ -345,7 +347,8 @@ struct Player {
             int64_t remaining =
                 limit ? int64_t(limit - ms) * rate / 1000 : INT64_MAX;
             auto config = fx;
-            config.clarity = config.depth = config.balance = config.eq = false;
+            config.clarity = config.depth = config.balance = config.eq =
+                config.graphic = false;
             if (!pure && fx.replay)
               config.replayDb = _wtof(m.tag("REPLAYGAIN_TRACK_GAIN").c_str());
             acoustics::Processor dsp(rate, config);
