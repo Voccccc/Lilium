@@ -185,3 +185,26 @@
     Transitions 5
     Sort 100k ms 43.9898
     Filter and sort ms 97.5907 hits 3664
+## 25 Reduce retained index and artwork memory and verify native idle with 100k tracks
+    Init through first frame (ms after wWinMain) 63
+    Idle working set KiB 17980
+    Elapsed seconds 6.234
+    Sampled playback peak KiB 28696
+    CPU % of 8 logical CPUs 0.657934
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 33.3372
+    Filter and sort ms 72.1163 hits 3664
+    Native idle 100004 tracks at 1307x878 pixels, 42420 KiB
+    Exact match: 110387 frames, 197 frames of leading delay
+    44100 Hz 16-bit 110387 source frames exact, 1613 frames of trailing digital zero
+    Exact match: 120137 frames, 197 frames of leading delay
+    48000 Hz 16-bit 120137 source frames exact, 1783 frames of trailing digital zero
+    Exact match: 110387 frames, 197 frames of leading delay
+    44100 Hz 24-bit 110387 source frames exact, 1613 frames of trailing digital zero
+    Exact match: 120137 frames, 197 frames of leading delay
+    48000 Hz 24-bit 120137 source frames exact, 1783 frames of trailing digital zero
+    Exact match: 110387 frames, 197 frames of leading delay
+    44100 Hz 32-bit unsupported or unavailable: Pure rejected: no exact device format for this PCM stream
+    Exact match: 120137 frames, 197 frames of leading delay
+    48000 Hz 32-bit unsupported or unavailable: Pure rejected: no exact device format for this PCM stream

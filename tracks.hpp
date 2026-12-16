@@ -15,11 +15,21 @@ class TrackList {
   uint32_t put(wstring_view s, bool reuse = false) {
     if (s.size() >= width)
       throw length_error("oversized metadata");
-    if (cache.empty())
-      cache.resize(32768);
-    auto &slot = cache[reuse ? hash<wstring_view>{}(s) % cache.size() : 0];
-    if (reuse && slot && get(slot - 1) == s)
-      return slot - 1;
+    // Keep colliding folder and album names in adjacent slots. Bound probes
+    // so libraries with mostly unique names retain predictable insertion cost.
+    uint32_t *slot = nullptr;
+    if (reuse) {
+      if (cache.empty())
+        cache.resize(65536);
+      size_t start = hash<wstring_view>{}(s);
+      for (size_t probe = 0; probe < 12; ++probe) {
+        slot = &cache[(start + probe) % cache.size()];
+        if (!*slot)
+          break;
+        if (get(*slot - 1) == s)
+          return *slot - 1;
+      }
+    }
     if (used + s.size() + 1 > width || blocks.back().use_count() > 1) {
       if (blocks.size() >= 65535)
         throw length_error("library text limit");
@@ -32,7 +42,7 @@ class TrackList {
     out[s.size()] = 0;
     used += s.size() + 1;
     if (reuse)
-      slot = id + 1;
+      *slot = id + 1;
     return id;
   }
 

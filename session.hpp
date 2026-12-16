@@ -109,11 +109,12 @@ void persist() {
   for (auto &[k, v] : options)
     prefs.sql("REPLACE INTO options VALUES(?,?)", {k, v});
   prefs.sql("DELETE FROM queue");
-  for (size_t idx = 0; idx < queueList.size(); ++idx)
-    if (auto t = queueList[idx]; true)
-      prefs.sql("INSERT INTO queue VALUES(?,?,?,?,?,?,?)",
-                {t.path, t.title, t.artist, t.album, to_wstring(t.duration),
-                 to_wstring(t.offset), to_wstring(t.segment)});
+  for (size_t idx = 0; idx < queueList.size(); ++idx) {
+    auto t = queueList[idx];
+    prefs.sql("INSERT INTO queue VALUES(?,?,?,?,?,?,?)",
+              {t.path, t.title, t.artist, t.album, to_wstring(t.duration),
+               to_wstring(t.offset), to_wstring(t.segment)});
+  }
   prefs.sql("COMMIT");
 }
 void reload() {
@@ -333,8 +334,7 @@ void exportList() {
     ofstream f(fs::path(path), ios::binary);
     f << "#EXTM3U\n";
     for (size_t idx = 0; idx < queueList.size(); ++idx)
-      if (auto t = queueList[idx]; true)
-        f << utf(t.path) << "\n";
+      f << utf(queueList[idx].path) << "\n";
     if (!f)
       throw 1;
   }

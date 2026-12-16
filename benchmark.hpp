@@ -45,11 +45,21 @@ inline int benchmark(ULONGLONG start, bool soak = false) {
     queueList = library;
     current = 0;
     player.volume = 0;
+    effects.depth = true;
+    effects.depthAmount = 7;
+    effects.graphic = true;
+    effects.bands = profiles[2];
     persist();
+    effects = {};
+    options.clear();
     queueList.clear();
     restore();
     if (queueList.size() != 4 || current != 0 || player.volume != 0)
       return 3;
+    if (!effects.graphic || !effects.depth || effects.depthAmount != 7 ||
+        effects.bands != profiles[2])
+      return 9;
+    effects = {};
     vector<W> next(soak ? 0 : 5, now().path);
     active = true;
     auto begin = GetTickCount64();

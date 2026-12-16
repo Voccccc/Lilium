@@ -110,6 +110,9 @@ int wmain(int argc, wchar_t **argv) {
         p.volume = 0;
         p.observed.resize(raw.size() + hz * stride, 0xcd);
         acoustics::Settings fx{true, true, true, true, true, true};
+        fx.graphic = true;
+        fx.bands.fill(12);
+        fx.depthAmount = 10;
         fx.gain = 12;
         fx.replayDb = -12;
         p.play(path, L"", true, 0, 0, 0, {}, fx);

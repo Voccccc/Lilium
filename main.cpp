@@ -645,11 +645,12 @@ void paint(Graphics &g, float w, float h) {
   if (cover)
     g.DrawImage(cover.get(), art);
   else {
-    if (!fallback) {
-      fallback = make_unique<Bitmap>(720, 720);
+    const int pixels = clamp(int(ceilf(side * dpi)), 360, 1024);
+    if (!fallback || int(fallback->GetWidth()) != pixels) {
+      fallback = make_unique<Bitmap>(pixels, pixels);
       Graphics canvas(fallback.get());
       canvas.SetSmoothingMode(SmoothingModeAntiAlias);
-      canvas.ScaleTransform(2.f, 2.f);
+      canvas.ScaleTransform(pixels / 360.f, pixels / 360.f);
       LinearGradientBrush sky(PointF(-1, -1), PointF(361, 361),
                               Color(218, 162, 241), Color(48, 15, 102));
       canvas.FillRectangle(&sky, 0, 0, 360, 360);
@@ -1353,8 +1354,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   try {
     wchar_t base[MAX_PATH];
     SHGetFolderPath(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, base);
-    home = W(args) == L"--smoke" ? fs::current_path() / L"smoke-test"
-                                 : fs::path(base) / L"Lilium";
+    home = W(args) == L"--idle-check" ? fs::current_path() / L"idle-profile"
+           : W(args) == L"--smoke"    ? fs::current_path() / L"smoke-test"
+                                      : fs::path(base) / L"Lilium";
     fs::create_directories(home);
     prefs.open(home / L"state.db");
     prefs.sql("CREATE TABLE IF NOT EXISTS covers(path TEXT PRIMARY KEY,image)");
@@ -1365,7 +1367,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     if (current >= 0)
       artwork(now());
   } catch (...) {
-    if (W(args) == L"--smoke")
+    if (W(args) == L"--idle-check" || W(args) == L"--smoke")
       return 10;
     MessageBox(win, L"Unable to initialize local database", L"Lilium", MB_OK);
     return 1;
@@ -1373,6 +1375,21 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   int smokeResult = 0;
   bool connected = desktop::connect(win);
   ShowWindow(win, show);
+  if (W(args) == L"--idle-check") {
+    SendMessage(win, WM_PAINT, 0, 0);
+    if (!SetTimer(win, 3, 2500, [](HWND hwnd, UINT, UINT_PTR id, DWORD) {
+          KillTimer(hwnd, id);
+          if (back)
+            ofstream("idle.txt")
+                << "Native idle " << library.size() << " tracks at "
+                << back->GetWidth() << "x" << back->GetHeight() << " pixels, "
+                << memoryKB() << " KiB" << endl;
+          PostMessage(hwnd, WM_CLOSE, 0, 0);
+        })) {
+      smokeResult = 41;
+      PostMessage(win, WM_CLOSE, 0, 0);
+    }
+  }
   if (W(args) == L"--smoke") {
     ofstream("session-status.txt")
         << (connected ? "Windows session registered" : "Media keys fallback");

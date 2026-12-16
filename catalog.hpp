@@ -170,6 +170,8 @@ struct Catalog {
              list.push_back({std::move(r[0]), std::move(r[1]), std::move(r[2]),
                              std::move(r[3]), _wtoi(r[4].c_str())});
            });
+    // The UI browses the in-memory index after this sequential scan.
+    sqlite3_db_release_memory(db.db);
     return list;
   }
   void start(HWND window, W path) {
