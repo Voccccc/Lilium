@@ -125,6 +125,7 @@ void reload() {
 #include "tags.hpp"
 std::jthread writer;
 atomic_bool writing = false;
+vector<W> written;
 INT_PTR CALLBACK tagsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
   auto *p = (metadata::Changes *)GetWindowLongPtr(h, DWLP_USER);
   if (m == WM_INITDIALOG) {
@@ -201,12 +202,12 @@ void editTags(bool batch) {
           break;
         try {
           metadata::saveFile(p, change);
+          written.push_back(p);
           catalog.enqueue(p);
         } catch (...) {
           failed++;
         }
       }
-      writing = false;
       PostMessage(win, indexed + 2, failed, 0);
     });
     return;
@@ -341,8 +342,15 @@ void queueEdit(int cmd) {
         current = i;
     }
   }
-  if (cmd > 1 && active)
+  if (cmd > 1 && active) {
+    bool paused = player.paused;
     play(current, player.position);
+    if (paused) {
+      player.pause(true);
+      KillTimer(win, 1);
+      desktop::update(now().title, now().artist, false);
+    }
+  }
   auto old = selected;
   filterRows();
   selected = clamp(old + (cmd == 3   ? -1

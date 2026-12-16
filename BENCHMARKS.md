@@ -88,3 +88,23 @@
     Transitions 5
     Sort 100k ms 17.7506
     Filter and sort ms 51.6892 hits 3664
+## One-minute muted stereo FLAC and SQLite
+    Init through first frame (ms after wWinMain) 125
+    Idle working set KiB 19176
+    Elapsed seconds 60.141
+    Sampled playback peak KiB 29212
+    CPU % of 8 logical CPUs 0.162379
+    Starvation observations 0
+    Transitions 0
+    Disk-backed load + sort ms 381.411 songs 100004 working set KiB 60400
+    Filter ms 52.69 matches 3664
+## 19 Measure one minute of playback and a disk-backed 100k library
+    Init through first frame (ms after wWinMain) 78
+    Idle working set KiB 19060
+    Elapsed seconds 6.219
+    Sampled playback peak KiB 29320
+    CPU % of 8 logical CPUs 0.659521
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 17.5938
+    Filter and sort ms 53.2006 hits 3664

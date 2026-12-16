@@ -13,8 +13,8 @@ inline double cpuTime() {
   };
   return secs(c) + secs(d);
 }
-inline int benchmark(ULONGLONG start) {
-  ofstream log("measurements.txt");
+inline int benchmark(ULONGLONG start, bool soak = false) {
+  ofstream log(soak ? "soak.txt" : "measurements.txt");
   auto frame = [](bool save) {
     Bitmap bmp(1040, 700);
     {
@@ -29,7 +29,8 @@ inline int benchmark(ULONGLONG start) {
   };
   try {
     prefs.open(L":memory:");
-    catalog.start(win, L":memory:");
+    catalog.start(win, soak ? L"bench-" + to_wstring(GetTickCount64()) + L".db"
+                            : W(L":memory:"));
     restore();
     reload();
     frame(false);
@@ -49,11 +50,11 @@ inline int benchmark(ULONGLONG start) {
     restore();
     if (queueList.size() != 4 || current != 0 || player.volume != 0)
       return 3;
-    vector<W> next(5, now().path);
+    vector<W> next(soak ? 0 : 5, now().path);
     active = true;
     auto begin = GetTickCount64();
     double cpu = cpuTime();
-    player.play(now().path, L"", false, 0, 0, 0, next);
+    player.play(soak ? L"minute.flac" : now().path, L"", false, 0, 0, 0, next);
     size_t peak = 0;
     Bitmap display(1040, 700);
     {
@@ -61,7 +62,8 @@ inline int benchmark(ULONGLONG start) {
       paint(g, 1040, 700);
     }
     int last = 0;
-    while (!player.finished && GetTickCount64() - begin < 10000) {
+    while (!player.finished &&
+           GetTickCount64() - begin < (soak ? 68000 : 10000)) {
       {
         Graphics g(&display);
         if (last != player.advance) {
@@ -83,6 +85,33 @@ inline int benchmark(ULONGLONG start) {
         << "\nTransitions " << player.advance.load() << "\n"
         << utf(player.error) << endl;
     frame(true);
+    if (soak) {
+      if (!player.error.empty() || player.position != 60000)
+        return 7;
+      catalog.db.sql(
+          "WITH RECURSIVE tracks(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM "
+          "tracks WHERE i<100000) INSERT INTO songs SELECT 'D:/Music/Artist "
+          "'||(i%300)||'/Album '||(i%15000)||'/Track '||i||'.flac','Title "
+          "'||i,'Artist '||(i%300),'Album '||(i%15000),240000,0 FROM tracks");
+      catalog.db.sql("PRAGMA wal_checkpoint(TRUNCATE)");
+      auto timer = chrono::steady_clock::now();
+      reload();
+      log << "Disk-backed load + sort ms "
+          << chrono::duration<double, milli>(chrono::steady_clock::now() -
+                                             timer)
+                 .count()
+          << " songs " << library.size() << " working set KiB " << memoryKB()
+          << endl;
+      query = L"artist 24";
+      timer = chrono::steady_clock::now();
+      filterRows();
+      log << "Filter ms "
+          << chrono::duration<double, milli>(chrono::steady_clock::now() -
+                                             timer)
+                 .count()
+          << " matches " << rows.size() << endl;
+      return library.size() == 100004 && rows.size() == 3664 ? 0 : 8;
+    }
     if (player.advance != 5 || !player.error.empty())
       return 4;
     for (int i = 0; i < 100000; i++) {

@@ -718,6 +718,13 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     focusControl(int(wp), lp != 0);
     return 0;
   case indexed + 2:
+    if (writer.joinable())
+      writer.join();
+    for (auto &p : written)
+      prefs.sql("DELETE FROM edits WHERE path=?", {p});
+    written.clear();
+    writing = false;
+    reload();
     MessageBox(win,
                wp ? (to_wstring(wp) +
                      L" file(s) could not be updated. Check format, "
@@ -1171,6 +1178,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   SendMessage(searchBox, 0x1501, TRUE, (LPARAM)L"Search music");
   DragAcceptFiles(win, TRUE);
   SendMessage(win, WM_SIZE, 0, 0);
+  if (W(args) == L"--soak")
+    return benchmark(began, true);
   if (W(args) == L"--bench")
     return benchmark(began);
   if (W(args) == L"--verify-controls") {
