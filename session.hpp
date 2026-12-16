@@ -46,6 +46,22 @@ void restore() {
   if (options.empty())
     return;
   auto val = [](W k) { return _wtoi(options[k].c_str()); };
+  auto &fx = options[L"effects"];
+  if (!fx.empty()) {
+    int flags;
+    float f, q, g;
+    if (swscanf(fx.c_str(), L"%d %f %f %f", &flags, &f, &q, &g) == 4)
+      effects = {bool(flags & 1),
+                 bool(flags & 2),
+                 bool(flags & 4),
+                 bool(flags & 8),
+                 bool(flags & 16),
+                 bool(flags & 32),
+                 f,
+                 q,
+                 g,
+                 0};
+  }
   device = options[L"device"];
   pure = val(L"pure");
   light = val(L"light");
@@ -63,6 +79,11 @@ void restore() {
   }
 }
 void persist() {
+  auto &s = effects;
+  options[L"effects"] = to_wstring(s.restore + 2 * s.clarity + 4 * s.depth +
+                                   8 * s.balance + 16 * s.eq + 32 * s.replay) +
+                        L" " + to_wstring(s.frequency) + L" " +
+                        to_wstring(s.q) + L" " + to_wstring(s.gain);
   options[L"device"] = device;
   options[L"pure"] = to_wstring(pure);
   options[L"online"] = to_wstring(online);

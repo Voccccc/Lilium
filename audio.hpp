@@ -1,4 +1,5 @@
 #pragma once
+#include "acoustics/dsp.hpp"
 #include <algorithm>
 #include <atomic>
 #include <audioclient.h>
@@ -75,7 +76,9 @@ struct Media {
     return {};
   }
   void decode(bool pure, int ms, atomic_bool &stop,
-              function<void(BYTE *, int)> send) {
+              function<void(BYTE *, int)> send, int output = 0) {
+    if (!output)
+      output = rate;
     auto type = av_get_packed_sample_fmt(c->sample_fmt);
     if (pure && (ch > 2 ||
                  !((type == AV_SAMPLE_FMT_S16 && bits == 16) ||
@@ -83,7 +86,7 @@ struct Media {
       throw L"Pure requires mono/stereo integer PCM (16, 24 or 32 bits).";
     AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
     if (!pure) {
-      check(swr_alloc_set_opts2(&s, &stereo, AV_SAMPLE_FMT_FLT, rate,
+      check(swr_alloc_set_opts2(&s, &stereo, AV_SAMPLE_FMT_FLT, output,
                                 &c->ch_layout, c->sample_fmt, rate, 0,
                                 nullptr));
       check(swr_init(s));
@@ -140,14 +143,34 @@ struct Media {
             }
           send(data.data(), n - skip);
         } else {
-          check(n = swr_convert(s, &out, n, (const uint8_t **)b->extended_data,
-                                n));
-          if (n > skip)
-            send(out + skip * 8, n - skip);
+          int capacity = swr_get_out_samples(s, n);
+          check(capacity);
+          data.resize(size_t(capacity) * 8);
+          out = data.data();
+          vector<const uint8_t *> planes(
+              av_sample_fmt_is_planar(c->sample_fmt) ? ch : 1);
+          for (int j = 0; j < int(planes.size()); j++)
+            planes[j] =
+                b->extended_data[j] + skip * av_get_bytes_per_sample(type) *
+                                          (planes.size() == 1 ? ch : 1);
+          check(n = swr_convert(s, &out, capacity, planes.data(), n - skip));
+          if (n)
+            send(out, n);
         }
       }
       if (r < 0)
         break;
+    }
+    if (!pure && !stop) {
+      data.resize(8192);
+      BYTE *out = data.data();
+      while (!stop) {
+        int n = swr_convert(s, &out, 1024, nullptr, 0);
+        check(n);
+        if (!n)
+          break;
+        send(out, n);
+      }
     }
   }
 };
@@ -199,7 +222,7 @@ struct Player {
       worker.join();
   }
   void play(W file, W device, bool pure, int ms, int offset = 0, int limit = 0,
-            vector<W> following = {}) {
+            vector<W> following = {}, acoustics::Settings fx = {}) {
     cancel();
     stop = paused = done = finished = false;
     position = ms;
@@ -213,9 +236,10 @@ struct Player {
       try {
         Media m;
         m.open(file);
-        int rate = m.rate, channels = pure ? m.ch : 2,
-            bits = pure ? m.bits : 32, block = channels * bits / 8,
-            cap = rate * 2;
+        int rate =
+                (!pure && fx.restore && m.rate <= 48000) ? m.rate * 2 : m.rate,
+            channels = pure ? m.ch : 2, bits = pure ? m.bits : 32,
+            block = channels * bits / 8, cap = rate * 2;
         if (rate > 768000 || channels > 2 || block > 8)
           throw L"Unsupported format";
         WAVEFORMATEX fmt{WORD(pure ? 1 : 3),
@@ -248,12 +272,30 @@ struct Player {
         check(a->GetService(IID_PPV_ARGS(&render)));
         ring.resize(cap * block);
         signal =
-            wide(m.c->codec->name) + L"  ·  " + to_wstring(rate) + L" Hz  ·  " +
-            to_wstring(m.ch) + L" ch " +
+            wide(m.c->codec->name) + L"  ·  " + to_wstring(m.rate) +
+            L" Hz  ·  " + to_wstring(m.ch) + L" ch " +
             wide(av_get_sample_fmt_name(m.c->sample_fmt)) + L"\n" +
             (pure ? L"Exclusive PCM " + to_wstring(bits) +
                         L" bit · exact packing, hardware unverified"
                   : L"Shared float stereo · Windows mixing / possible SRC");
+        if (!pure) {
+          signal +=
+              L"\nClient " + to_wstring(rate) + L" Hz · volume / peak clamp";
+          if (fx.restore)
+            signal += L" · Restore";
+          if (fx.clarity)
+            signal += L" · Clarity";
+          if (fx.depth)
+            signal += L" · Depth";
+          if (fx.balance)
+            signal += L" · Balance";
+          if (fx.eq)
+            signal += L" · EQ";
+          if (fx.replay)
+            signal += m.tag("REPLAYGAIN_TRACK_GAIN").empty()
+                          ? L" · no ReplayGain tag"
+                          : L" · ReplayGain";
+        }
         if (!pure) {
           WAVEFORMATEX *mix = nullptr;
           if (SUCCEEDED(a->GetMixFormat(&mix))) {
@@ -271,11 +313,17 @@ struct Player {
           try {
             int64_t remaining =
                 limit ? int64_t(limit - ms) * rate / 1000 : INT64_MAX;
+            auto config = fx;
+            if (!pure && fx.replay)
+              config.replayDb = _wtof(m.tag("REPLAYGAIN_TRACK_GAIN").c_str());
+            acoustics::Processor dsp(rate, config);
             auto send = [&](BYTE *data, int count) {
               if (remaining <= 0)
                 throw 0;
               count = int(min<int64_t>(count, remaining));
               remaining -= count;
+              if (!pure)
+                dsp.process(reinterpret_cast<float *>(data), count);
               while (count && !stop) {
                 auto h = head.load();
                 int at = h % cap,
@@ -290,19 +338,20 @@ struct Player {
                 head += n;
               }
             };
-            m.decode(pure, ms + offset, stop, send);
+            m.decode(pure, ms + offset, stop, send, rate);
             for (auto &path : following) {
               if (stop)
                 break;
               Media other;
               other.open(path);
-              if (other.rate != rate || other.bits != m.bits ||
-                  other.ch != m.ch || other.c->sample_fmt != m.c->sample_fmt ||
+              if (other.rate != m.rate || (!pure && fx.replay) ||
+                  other.bits != m.bits || other.ch != m.ch ||
+                  other.c->sample_fmt != m.c->sample_fmt ||
                   other.c->codec_id != m.c->codec_id)
                 break;
               boundaries[published.load()] = head.load();
               ++published;
-              other.decode(pure, 0, stop, send);
+              other.decode(pure, 0, stop, send, rate);
             }
           } catch (int) {
           } catch (const wchar_t *msg) {

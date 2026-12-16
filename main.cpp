@@ -48,6 +48,7 @@ void artLoop() {
 }
 HWND win, searchBox;
 Player player;
+acoustics::Settings effects;
 vector<Track> library, queueList;
 vector<int> rows;
 int current = -1, selected = 0, scrollRow = 0, page = 0, repeatMode = 0;
@@ -98,7 +99,7 @@ void play(int i, int ms = 0) {
       following.push_back(queueList[j].path);
   player.play(song.path, device, pure, ms, song.offset,
               song.offset || song.segment ? song.duration : 0,
-              std::move(following));
+              std::move(following), effects);
   active = true;
   SetTimer(win, 1, 200, nullptr);
   redraw();
@@ -214,6 +215,19 @@ void settings() {
   auto item = [&](int id, W text, bool on = false) {
     AppendMenu(menu, on ? MF_CHECKED : 0, id, text.c_str());
   };
+  HMENU fxMenu = CreatePopupMenu();
+  auto fxItem = [&](int i, W label, bool enabled) {
+    AppendMenu(fxMenu, enabled ? MF_CHECKED : 0, i, label.c_str());
+  };
+  fxItem(12, L"Restore · treble and upsampling", effects.restore);
+  fxItem(13, L"Clarity · presence", effects.clarity);
+  fxItem(14, L"Depth · bass", effects.depth);
+  fxItem(15, L"Balance · loudness", effects.balance);
+  fxItem(16, L"Track ReplayGain", effects.replay);
+  fxItem(17, L"Parametric EQ", effects.eq);
+  fxItem(18, L"Adjust frequency, Q and gain…", false);
+  AppendMenu(menu, MF_POPUP, (UINT_PTR)fxMenu,
+             pure ? L"Acoustics · bypassed" : L"Lilium Acoustics");
   item(8, L"Save queue as M3U8…");
   item(9, L"Save search as smart playlist…");
   item(10, L"Edit selected library tags…");
@@ -242,6 +256,30 @@ void settings() {
     page = 0;
     SetWindowText(searchBox, smart.at(result - 1000).c_str());
     filterRows();
+    return;
+  }
+  if (result >= 12 && result <= 18) {
+    bool *flags[] = {&effects.restore, &effects.clarity, &effects.depth,
+                     &effects.balance, &effects.replay,  &effects.eq};
+    if (result == 18) {
+      auto value =
+          ask(L"Frequency (Hz), Q, gain (dB) separated by spaces",
+              to_wstring(effects.frequency) + L" " + to_wstring(effects.q) +
+                  L" " + to_wstring(effects.gain));
+      float hz, q, db;
+      if (swscanf(value.c_str(), L"%f %f %f", &hz, &q, &db) != 3 ||
+          !(hz >= 20 && hz <= 20000 && q >= .1 && q <= 20 && db >= -24 &&
+            db <= 24))
+        return;
+      effects.frequency = hz;
+      effects.q = q;
+      effects.gain = db;
+      effects.eq = true;
+    } else
+      *flags[result - 12] = !*flags[result - 12];
+    if (active && !pure)
+      play(current, player.position);
+    redraw();
     return;
   }
   if (result == 8)
