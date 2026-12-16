@@ -265,6 +265,7 @@ struct Hit {
   function<void(float)> fn;
   W name;
   long role = ROLE_SYSTEM_PUSHBUTTON;
+  int parameterIndex = 0;
 };
 vector<Hit> hits;
 int hot = -1;
@@ -392,8 +393,10 @@ void paint(Graphics &g, float w, float h) {
       auto &o = entries[i];
       float top = start + j * rowHeight, mid = top + rowHeight / 2;
       g.DrawLine(&line, 28.f, top, left - 28, top);
+      bool slider = panel == View::Equalizer && i >= 1 && i <= 3;
       if (o.action)
-        hit(14, top, left - 28, rowHeight, [i] { invokeOption(i); });
+        hit(14, top, slider ? left * .49f : left - 28, rowHeight,
+            [i] { invokeOption(i); });
       if (o.action)
         hits.back().name = o.name + L" " + o.detail +
                            (o.value == 1   ? L" On"
@@ -404,10 +407,27 @@ void paint(Graphics &g, float w, float h) {
         g.DrawLine(&focus, 18.f, mid - 16, 18.f, mid + 16);
       }
       float room = left - (o.value == -2 ? 56 : 117);
+      if (slider)
+        room = left * .5f - 30;
       label(o.name, 30, o.detail.empty() ? mid : mid - 11, room,
             o.value == -2 ? 14 : 17, ink, false, o.value != -2);
       label(o.detail, 30, mid + 13, room, 13, sub);
-      if (o.value >= 0) {
+      if (slider) {
+        float a = left * .55f, len = left - a - 37, f = normalized(i);
+        Pen base(Color(80, 153, 133, 192), 3.f), progress(accent, 3.f);
+        g.DrawLine(&base, a, mid, a + len, mid);
+        g.DrawLine(&progress, a, mid, a + len * f, mid);
+        SolidBrush dot(accent);
+        g.FillEllipse(&dot, a + len * f - 6, mid - 6, 12.f, 12.f);
+        hits.push_back({RectF(a, mid - 18, len, 36),
+                        [i](float f) {
+                          adjust(i, f);
+                          if (!pure)
+                            reconfigure();
+                          redraw();
+                        },
+                        o.name, ROLE_SYSTEM_SLIDER, i});
+      } else if (o.value >= 0) {
         Color c = o.value ? accent
                   : light ? Color(195, 189, 207)
                           : Color(79, 72, 95);
@@ -416,7 +436,12 @@ void paint(Graphics &g, float w, float h) {
         rail.SetEndCap(LineCapRound);
         g.DrawLine(&rail, left - 61, mid, left - 41, mid);
         SolidBrush knob(o.value && !light ? bg : white);
-        g.FillEllipse(&knob, left - (o.value ? 49 : 69), mid - 8, 16.f, 16.f);
+        float t = i == animating
+                      ? min(1.f, (GetTickCount64() - switched) / 135.f)
+                      : 1.f;
+        t = t * t * (3 - 2 * t);
+        g.FillEllipse(&knob, left - 69 + 20 * (o.value ? t : 1 - t), mid - 8,
+                      16.f, 16.f);
       } else if (o.value == -1)
         label(L"\xE76C", left - 64, mid, 34, 14, sub, true, false, true);
     }
@@ -578,9 +603,13 @@ void paint(Graphics &g, float w, float h) {
   };
   float y = h - 145;
   bar(left + 40, y, right - 80,
-      song.duration ? float(player.position) / song.duration : 0,
+      dragKind == 0   ? dragFraction
+      : song.duration ? float(player.position) / song.duration
+                      : 0,
       [](float f) { play(current, now().duration * f); });
-  label(stamp(player.position), left + 39, y + 19, 60, 12, soft);
+  label(stamp(dragKind == 0 ? int(dragFraction * song.duration)
+                            : player.position.load()),
+        left + 39, y + 19, 60, 12, soft);
   label(stamp(song.duration), w - 84, y + 19, 55, 12, soft, true);
   y = h - 86;
   transport(g, x, y, active && !player.paused, hot == int(hits.size()));
@@ -777,7 +806,45 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     hot = -1;
     redraw();
     return 0;
+  case WM_CAPTURECHANGED:
+    dragKind = -1;
+    redraw();
+    return 0;
+  case WM_LBUTTONUP:
+    if (dragKind >= 0) {
+      int kind = dragKind;
+      auto f = clamp((a - dragBounds.X) / dragBounds.Width, 0.f, 1.f);
+      dragKind = -1;
+      ReleaseCapture();
+      if (!kind && current >= 0) {
+        bool paused = active && player.paused;
+        play(current, f * now().duration);
+        if (paused) {
+          player.pause(true);
+          desktop::update(now().title, now().artist, false);
+          KillTimer(win, 1);
+        }
+      }
+      if (kind > 0 && kind < 4) {
+        adjust(kind, f);
+        if (!pure)
+          reconfigure();
+      }
+      if (kind == 4)
+        player.volume = int(f * 100);
+      redraw();
+    }
+    return 0;
   case WM_MOUSEMOVE: {
+    if (dragKind >= 0) {
+      dragFraction = clamp((a - dragBounds.X) / dragBounds.Width, 0.f, 1.f);
+      if (dragKind == 4)
+        player.volume = int(dragFraction * 100);
+      else if (dragKind > 0)
+        adjust(dragKind, dragFraction);
+      redraw();
+      return 0;
+    }
     TRACKMOUSEEVENT request{sizeof(request), TME_LEAVE, hwnd, 0};
     TrackMouseEvent(&request);
     int i = locate(a, b);
@@ -795,8 +862,17 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     int i = locate(a, b);
     if (i >= 0) {
       auto hit = hits[i];
+      if (hit.role == ROLE_SYSTEM_SLIDER) {
+        dragBounds = hit.box;
+        dragKind = hit.parameterIndex     ? hit.parameterIndex
+                   : hit.box.Width == 115 ? 4
+                                          : 0;
+        SetCapture(win);
+        SendMessage(win, WM_MOUSEMOVE, wp, lp);
+        return 0;
+      }
       hit.fn((a - hit.box.X) / hit.box.Width);
-      if (msg == WM_LBUTTONDBLCLK && hit.box.Height == 61)
+      if (msg == WM_LBUTTONDBLCLK && hit.role == ROLE_SYSTEM_LISTITEM)
         chooseRow();
     }
     return 0;
@@ -896,7 +972,9 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       if (hits[keyboard].role == ROLE_SYSTEM_SLIDER &&
           (wp == VK_LEFT || wp == VK_RIGHT)) {
         int delta = wp == VK_LEFT ? -1 : 1;
-        if (hits[keyboard].box.Width == 115)
+        if (int i = hits[keyboard].parameterIndex) {
+          hits[keyboard].fn(clamp(normalized(i) + delta * .02f, 0.f, 1.f));
+        } else if (hits[keyboard].box.Width == 115)
           player.volume = clamp(player.volume.load() + 5 * delta, 0, 100);
         else if (current >= 0)
           play(current, clamp(player.position.load() + 5000 * delta, 0,
@@ -976,6 +1054,14 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       settings();
     return 0;
   case WM_TIMER:
+    if (wp == 2) {
+      if (animating < 0 || GetTickCount64() - switched >= 135) {
+        animating = -1;
+        KillTimer(win, 2);
+      }
+      redraw();
+      return 0;
+    }
     if (!active)
       return 0;
     if (int i = firstTrack + player.advance.load();
@@ -995,7 +1081,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       if (notice.empty())
         nextSong(1, true);
     }
-    if (!active)
+    if (!active || dragKind >= 0 || panel == View::Path)
       redraw();
     else {
       RECT strip{0, LONG((h - 155) * dpi), r.right, LONG((h - 112) * dpi)};
@@ -1127,6 +1213,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
         return 18;
     if (bmp.Save(L"preview.png", &png, nullptr) != Ok)
       return 1;
+    effects.depth = true;
+    effects.eq = true;
+    effects.gain = 2.5f;
     for (auto p : {View::Sound, View::Settings, View::Equalizer}) {
       panel = p;
       if (p == View::Settings)
@@ -1142,6 +1231,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
                    &png, nullptr) != Ok)
         return 2;
     }
+    compact = true;
+    panel = View::Library;
+    Bitmap mini(390, 610);
+    {
+      Graphics g(&mini);
+      paint(g, 390, 610);
+    }
+    if (mini.Save(L"mini.png", &png, nullptr) != Ok)
+      return 3;
     return 0;
   }
   try {

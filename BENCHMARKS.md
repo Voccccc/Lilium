@@ -78,3 +78,13 @@
     Transitions 5
     Sort 100k ms 14.423
     Filter and sort ms 60.9719 hits 3664
+## 18 Add equalizer sliders, smooth toggles and drag seeking
+    Init through first frame (ms after wWinMain) 94
+    Idle working set KiB 19160
+    Elapsed seconds 6.282
+    Sampled playback peak KiB 29280
+    CPU % of 8 logical CPUs 0.963815
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 17.7506
+    Filter and sort ms 51.6892 hits 3664

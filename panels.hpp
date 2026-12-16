@@ -8,7 +8,33 @@ enum class View {
   Path,
   Files
 };
-View panel = View::Library;
+View panel = View::Library, soundParent = View::Library;
+int animating = -1;
+ULONGLONG switched = 0;
+float dragFraction = -1;
+int dragKind = -1;
+RectF dragBounds;
+float parameter(int i) {
+  return i == 1 ? effects.frequency : i == 2 ? effects.gain : effects.q;
+}
+float normalized(int i) {
+  auto v = parameter(i);
+  return i == 2   ? (v + 24) / 48
+         : i == 1 ? logf(v / 20) / logf(1000)
+                  : logf(v / .1f) / logf(200);
+}
+void adjust(int i, float f) {
+  float v = i == 2   ? roundf((f * 48 - 24) * 2) / 2
+            : i == 1 ? roundf(20 * powf(1000, f))
+                     : roundf(powf(200, f)) / 10;
+  if (i == 1)
+    effects.frequency = v;
+  else if (i == 2)
+    effects.gain = v;
+  else
+    effects.q = v;
+  effects.eq = true;
+}
 int panelFocus = -1, panelTop = 0, panelVisible = 1;
 struct Option {
   W name, detail;
@@ -24,6 +50,9 @@ void openPanel(View p) {
     SetWindowPos(win, nullptr, 0, 0, 1060 * dpi, 740 * dpi,
                  SWP_NOMOVE | SWP_NOZORDER);
   }
+  animating = -1;
+  if (p == View::Sound && panel != View::Equalizer && panel != View::Sound)
+    soundParent = panel;
   panel = p;
   panelTop = 0;
   panelFocus = -1;
@@ -42,6 +71,10 @@ void settings() {
   openPanel(panel == View::Settings ? View::Library : View::Settings);
 }
 void backPanel() {
+  if (panel == View::Sound) {
+    openPanel(soundParent);
+    return;
+  }
   openPanel(panel == View::Equalizer ? View::Sound
             : panel == View::Files || panel == View::Path ||
                     panel == View::Outputs || panel == View::Sound
@@ -281,6 +314,13 @@ W buildOptions() {
 void invokeOption(int index) {
   if (index >= 0 && index < int(entries.size())) {
     auto f = entries[index].action;
+    BOOL motion = FALSE;
+    SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, &motion, 0);
+    if (motion && entries[index].value >= 0) {
+      animating = index;
+      switched = GetTickCount64();
+      SetTimer(win, 2, 16, nullptr);
+    }
     if (f)
       f();
   }
