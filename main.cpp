@@ -439,6 +439,7 @@ void paint(Graphics &g, float w, float h) {
              W(bandLabels[k]) + L" Hz " + val + L" dB", ROLE_SYSTEM_SLIDER,
              10 + k});
       }
+      label(L"Hz", margin - 5, bottom + 25, 30, 11, sub, true);
       label(L"Bass", plotStart, bottom + 54, step * 3, 12, sub, true);
       label(L"Midrange", plotStart + step * 3, bottom + 54, step * 4, 12, sub,
             true);
@@ -453,19 +454,23 @@ void paint(Graphics &g, float w, float h) {
             left - margin - 172, h - 32, 172, 14, accent, true);
     } else {
       bool sound = panel == View::Sound || panel == View::Parametric;
-      float start = sound ? 151 : 84;
+      bool shortPanel = sound && h < 590;
+      float start = shortPanel ? 106 : sound ? 151 : 84;
       if (sound) {
-        for (int j = 0; j < 17; j++) {
-          Pen curve(Color(70, 169, 112, 240), 1.f);
-          g.DrawBezier(&curve, 26.f, 104.f + j * .5f, left * .37f, 44.f + j * 5,
-                       left * .57f, 168.f - j * 6, left - 26, 89.f + j * 1.3f);
-        }
+        if (!shortPanel)
+          for (int j = 0; j < 17; j++) {
+            Pen curve(Color(70, 169, 112, 240), 1.f);
+            g.DrawBezier(&curve, 26.f, 104.f + j * .5f, left * .37f,
+                         44.f + j * 5, left * .57f, 168.f - j * 6, left - 26,
+                         89.f + j * 1.3f);
+          }
         label(pure ? L"Pure mode is on. Your settings are saved and bypassed."
                    : L"Shape the sound to suit your music.",
-              25, 131, left - 50, 13, pure ? accent : sub);
+              25, shortPanel ? 85 : 131, left - 50, 13, pure ? accent : sub);
       }
       int count = entries.size();
-      float rowHeight = clamp((h - start - 20) / max(count, 1), 59.f, 80.f);
+      float rowHeight =
+          clamp((h - start - 20) / max(count, 1), sound ? 54.f : 59.f, 80.f);
       panelVisible = max(1, int((h - start - 10) / rowHeight));
       panelTop = clamp(panelTop, 0, max(0, count - panelVisible));
       Pen line(Color(35, 161, 146, 192));
@@ -913,6 +918,8 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     redraw();
     return 0;
   case WM_CAPTURECHANGED:
+    if (dragKind > 0 && dragKind != 4)
+      applyTone();
     dragKind = -1;
     redraw();
     return 0;
@@ -945,8 +952,17 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       dragFraction = sliderPosition(a, b);
       if (dragKind == 4)
         player.volume = int(dragFraction * 100);
-      else if (dragKind > 0)
+      else if (dragKind > 0) {
+        float before = normalized(dragKind);
         adjust(dragKind, dragFraction);
+        // Audition during a drag without restarting playback if the queue is
+        // busy.
+        static ULONGLONG sent = 0;
+        auto tick = GetTickCount64();
+        if (before != normalized(dragKind) && active && !pure && player.ready &&
+            !player.paused && tick - sent >= 65 && player.live.change(effects))
+          sent = tick;
+      }
       redraw();
       return 0;
     }
@@ -968,6 +984,10 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (i >= 0) {
       auto hit = hits[i];
       if (hit.role == ROLE_SYSTEM_SLIDER) {
+        if (msg == WM_LBUTTONDBLCLK && hit.parameterIndex >= 10) {
+          hit.fn(.5f);
+          return 0;
+        }
         dragBounds = hit.box;
         dragKind = hit.parameterIndex;
         SetCapture(win);
@@ -1340,6 +1360,19 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
                    &png, nullptr) != Ok)
         return 2;
     }
+    light = true;
+    Bitmap small(770, 550);
+    for (auto p : {View::Sound, View::Equalizer}) {
+      panel = p;
+      {
+        Graphics g(&small);
+        paint(g, 770, 550);
+      }
+      if (small.Save(p == View::Sound ? L"sound-small.png" : L"eq-small.png",
+                     &png, nullptr) != Ok)
+        return 4;
+    }
+    light = false;
     compact = true;
     panel = View::Library;
     Bitmap mini(390, 610);
@@ -1433,6 +1466,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       SendMessage(win, WM_KEYDOWN, VK_UP, 0);
       if (effects.bands[0] != 1 || !effects.graphic)
         return 33;
+      auto box = band->box;
+      auto point = [&](float y) {
+        return MAKELPARAM(int((box.X + box.Width / 2) * dpi), int(y * dpi));
+      };
+      SendMessage(win, WM_LBUTTONDOWN, MK_LBUTTON, point(box.Y + 8));
+      SendMessage(win, WM_LBUTTONUP, 0, point(box.Y + box.Height - 8));
+      if (effects.bands[0] != -12)
+        return 36;
+      SendMessage(win, WM_LBUTTONDBLCLK, MK_LBUTTON, point(box.Y + 8));
+      if (effects.bands[0] != 0)
+        return 37;
       auto advanced = find_if(hits.begin(), hits.end(), [](auto &h) {
         return h.name.starts_with(L"Advanced");
       });
