@@ -5,7 +5,8 @@
 #include <bcrypt.h>
 namespace updates {
 constexpr UINT message = WM_APP + 22;
-constexpr wchar_t current[] = L"v0.2.0";
+constexpr wchar_t current[] = L"v0.2.0-alpha.1";
+
 constexpr wchar_t repository[] = L"/repos/Voccccc/Lilium/releases";
 constexpr wchar_t asset[] = L"Lilium-win64.zip";
 constexpr size_t limit = 32 * 1024 * 1024;
@@ -31,6 +32,13 @@ inline Version version(const W &tag) {
     throw 1;
   return v;
 }
+inline bool newer(const W &tag) {
+  W installed = current;
+  auto suffix = installed.find(L'-');
+  auto base = version(installed.substr(0, suffix));
+  auto remote = version(tag);
+  return remote > base || (remote == base && suffix != W::npos);
+}
 struct Release {
   W tag, digest;
   size_t bytes = 0;
@@ -43,7 +51,7 @@ inline Release parse(W json) {
          "json_type(?1,'$.draft')='false' AND "
          "json_type(?1,'$.prerelease')='false'",
          {json}, [&](auto row) { r.tag = row[0]; });
-  if (version(r.tag) <= version(current))
+  if (!newer(r.tag))
     return r;
   int count = 0;
   db.sql("SELECT json_extract(value,'$.digest'),json_extract(value,'$.size') "
@@ -246,9 +254,7 @@ inline Result lookup() {
     if (data.empty())
       return {State::Offline};
     auto r = parse(wide(string(data.begin(), data.end())));
-    return {version(r.tag) > version(current) ? State::Available
-                                              : State::Current,
-            r};
+    return {newer(r.tag) ? State::Available : State::Current, r};
   } catch (int error) {
     return {error == 2 ? State::Missing : State::Offline};
   } catch (...) {

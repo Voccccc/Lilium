@@ -55,6 +55,8 @@ int wmain(int argc, wchar_t **argv) {
            "preserved user files passed");
       return 0;
     }
+    if (!newer(L"v0.2.0") || newer(L"v0.1.9"))
+      return 17;
     vector<BYTE> abc{'a', 'b', 'c'};
     auto digest = sha(abc);
     if (digest !=

@@ -308,3 +308,13 @@
     Filter and sort ms 58.1225 hits 3664
     Native idle 100004 tracks at 1307x878 pixels, 38228 KiB
     Process creation through hidden native paint ms 552.909
+## 32 Prepare Lilium 0.2.0 Alpha 1 and simplify the player guide
+    Init through first frame (ms after wWinMain) 62
+    Idle working set KiB 14152
+    Elapsed seconds 6.266
+    Sampled playback peak KiB 22376
+    CPU % of 8 logical CPUs 0.436383
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 28.9997
+    Filter and sort ms 63.2469 hits 3664

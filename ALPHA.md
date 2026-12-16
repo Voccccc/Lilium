@@ -1,0 +1,17 @@
+# Lilium 0.2.0 Alpha 1
+
+A portable music player for Windows 10 and 11 on x64. Extract the entire Windows ZIP, open **Lilium.exe** and drop in a music folder. Start in Shared mode. **Lower your hardware volume before enabling Pure**, which bypasses the player volume and effects.
+
+### What to try
+
+- Browse a local library, play an album and check embedded cover art.
+- Open Acoustics and try Warm, Vocals or Bright. Enable Depth to adjust the bass.
+- Inspect the signal path and switch between compatible output devices.
+
+### Known limits
+
+This unsigned alpha is for testing. Keep backups before enabling tag write-back. Physical digital output, clean-machine installation and live MusicBrainz matching still need verification. The updater checks stable releases only. Get future alpha builds manually.
+
+Report issues with your Windows version, output device, file format and steps to reproduce. Leave private music and personal paths out of reports.
+
+Lilium is licensed under GPL-3.0-only. The source and dependency archives accompany the Windows ZIP.
