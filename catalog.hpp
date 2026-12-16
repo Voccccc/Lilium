@@ -1,0 +1,199 @@
+#pragma once
+#include "audio.hpp"
+#include <condition_variable>
+#include <deque>
+#include <fstream>
+#include <mutex>
+#include <set>
+#include <sqlite3.h>
+struct Track {
+  W path, title, artist, album;
+  int duration = 0;
+};
+inline Track readTrack(W path) {
+  Media m;
+  m.open(path);
+  auto title = m.tag("title");
+  if (title.empty())
+    title = fs::path(path).stem().wstring();
+  return {path, title, m.tag("artist"), m.tag("album"),
+          int(max<int64_t>(0, m.f->duration / 1000))};
+}
+struct Database {
+  sqlite3 *db = nullptr;
+  ~Database() { sqlite3_close(db); }
+  void open(W path) {
+    if (sqlite3_open16(path.c_str(), &db) != SQLITE_OK)
+      throw 1;
+    sqlite3_busy_timeout(db, 3000);
+  }
+  using Row = vector<W>;
+  void sql(const char *q, Row args = {}, function<void(Row)> callback = {}) {
+    sqlite3_stmt *p = nullptr;
+    if (sqlite3_prepare_v2(db, q, -1, &p, nullptr) != SQLITE_OK)
+      throw 1;
+    unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt(
+        p, sqlite3_finalize);
+    int i = 0;
+    for (auto &s : args)
+      sqlite3_bind_text16(p, ++i, s.c_str(), -1, SQLITE_STATIC);
+    int r;
+    while ((r = sqlite3_step(p)) == SQLITE_ROW)
+      if (callback) {
+        Row row;
+        for (int j = 0; j < sqlite3_column_count(p); j++) {
+          auto s = (const wchar_t *)sqlite3_column_text16(p, j);
+          row.emplace_back(s ? s : L"");
+        }
+        callback(row);
+      }
+    if (r != SQLITE_DONE)
+      throw 1;
+  }
+};
+constexpr UINT indexed = WM_APP + 1;
+struct Catalog {
+  Database db;
+  HWND target;
+  mutex lock;
+  condition_variable cv;
+  deque<W> jobs;
+  thread scanner;
+  vector<thread> watchers;
+  set<W> roots;
+  HANDLE quit = CreateEvent(nullptr, TRUE, FALSE, nullptr);
+  ~Catalog() {
+    SetEvent(quit);
+    cv.notify_all();
+    if (scanner.joinable())
+      scanner.join();
+    for (auto &t : watchers)
+      t.join();
+    CloseHandle(quit);
+  }
+  bool ending() { return WaitForSingleObject(quit, 0) == 0; }
+  void enqueue(W path) {
+    {
+      lock_guard guard(lock);
+      if (find(jobs.begin(), jobs.end(), path) == jobs.end())
+        jobs.push_back(path);
+    }
+    cv.notify_one();
+  }
+  void watch(W path) {
+    if (!roots.insert(path).second)
+      return;
+    watchers.emplace_back([this, path] {
+      HANDLE event = FindFirstChangeNotification(
+          path.c_str(), TRUE,
+          FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
+              FILE_NOTIFY_CHANGE_LAST_WRITE);
+      if (event == INVALID_HANDLE_VALUE)
+        return;
+      HANDLE events[] = {quit, event};
+      while (WaitForMultipleObjects(2, events, FALSE, INFINITE) ==
+             WAIT_OBJECT_0 + 1) {
+        if (!FindNextChangeNotification(event) ||
+            WaitForSingleObject(quit, 600) == 0)
+          break;
+        enqueue(path);
+      }
+      FindCloseChangeNotification(event);
+    });
+  }
+  void scan(W path) {
+    error_code ec;
+    auto file = fs::path(path);
+    if (!fs::is_directory(file, ec)) {
+      index(file);
+      return;
+    }
+    db.sql("INSERT OR IGNORE INTO roots VALUES(?)", {path});
+    watch(path);
+    for (auto &entry : fs::recursive_directory_iterator(
+             file, fs::directory_options::skip_permission_denied, ec)) {
+      if (ending())
+        return;
+      if (!entry.is_regular_file(ec))
+        continue;
+      W ext = entry.path().extension().wstring();
+      CharLowerBuff(ext.data(), ext.size());
+      static const set<W> types{L".mp3",  L".flac", L".wav", L".opus",
+                                L".ogg",  L".aac",  L".m4a", L".aif",
+                                L".aiff", L".alac", L".oga"};
+      if (types.contains(ext))
+        try {
+          index(entry.path());
+        } catch (...) {
+        }
+    }
+    vector<W> gone;
+    db.sql("SELECT path FROM songs WHERE substr(path,1,length(?))=?",
+           {path + L"\\", path + L"\\"}, [&](auto r) {
+             if (!fs::exists(r[0], ec) && !ec)
+               gone.push_back(r[0]);
+           });
+    for (auto &p : gone)
+      db.sql("DELETE FROM songs WHERE path=?", {p});
+  }
+  void index(fs::path file) {
+    W path = file.wstring(),
+      time = to_wstring(
+          (long long)fs::last_write_time(file).time_since_epoch().count());
+    bool cached = false;
+    db.sql("SELECT 1 FROM songs WHERE path=? AND modified=?", {path, time},
+           [&](auto) { cached = true; });
+    if (cached)
+      return;
+    auto t = readTrack(path);
+    db.sql("REPLACE INTO songs VALUES(?,?,?,?,?,?)",
+           {path, t.title, t.artist, t.album, to_wstring(t.duration), time});
+  }
+  vector<Track> load() {
+    vector<Track> list;
+    db.sql("SELECT path,title,artist,album,duration FROM songs", {},
+           [&](auto r) {
+             list.push_back({r[0], r[1], r[2], r[3], _wtoi(r[4].c_str())});
+           });
+    return list;
+  }
+  void start(HWND window, W path) {
+    target = window;
+    db.open(path);
+    db.sql("PRAGMA journal_mode=WAL");
+    db.sql("CREATE TABLE IF NOT EXISTS songs(path TEXT PRIMARY KEY COLLATE "
+           "NOCASE,title,artist,album,duration,modified)");
+    db.sql("CREATE TABLE IF NOT EXISTS roots(path TEXT PRIMARY KEY)");
+    db.sql("SELECT path FROM roots", {}, [&](auto r) { enqueue(r[0]); });
+    scanner = thread([this] {
+      while (!ending()) {
+        deque<W> batch;
+        {
+          unique_lock guard(lock);
+          cv.wait(guard, [&] { return ending() || !jobs.empty(); });
+          batch.swap(jobs);
+        }
+        if (ending())
+          return;
+        bool failed = false;
+        try {
+          db.sql("BEGIN");
+          for (auto &p : batch) {
+            if (ending())
+              break;
+            try {
+              scan(p);
+            } catch (...) {
+              failed = true;
+            }
+          }
+          db.sql("COMMIT");
+        } catch (...) {
+          sqlite3_exec(db.db, "ROLLBACK", nullptr, nullptr, nullptr);
+          failed = true;
+        }
+        PostMessage(target, indexed, failed, 0);
+      }
+    });
+  }
+};

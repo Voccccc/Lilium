@@ -4,10 +4,48 @@
 #include <shlobj.h>
 #include <windowsx.h>
 using namespace Gdiplus;
-struct Track {
-  W path, title, artist, album;
-  int duration = 0;
+#include "art.hpp"
+#include "catalog.hpp"
+Catalog catalog;
+Database prefs;
+fs::path home;
+bool online = false;
+unsigned artGeneration = 0;
+thread artThread;
+mutex artMutex;
+condition_variable artCV;
+bool exiting = false;
+struct Request {
+  Track track;
+  W overridePath;
+  bool network;
+  unsigned id;
 };
+Request pending;
+unique_ptr<Bitmap> incoming;
+void artLoop() {
+  CoInitialize(nullptr);
+  for (;;) {
+    Request job;
+    {
+      unique_lock guard(artMutex);
+      artCV.wait(guard, [] { return exiting || pending.id; });
+      if (exiting)
+        break;
+      job = pending;
+      pending.id = 0;
+    }
+    try {
+      auto result =
+          discover(job.track, job.overridePath, job.network, home / L"covers");
+      lock_guard guard(artMutex);
+      incoming = std::move(result);
+      PostMessage(catalog.target, indexed + 1, job.id, 0);
+    } catch (...) {
+    }
+  }
+  CoUninitialize();
+}
 HWND win, searchBox;
 Player player;
 vector<Track> library, queueList;
@@ -29,14 +67,16 @@ void redraw() { InvalidateRect(win, nullptr, FALSE); }
 void artwork(Track song) {
   cover.reset();
   tint = Color(88, 43, 145);
-  for (auto file : {L"cover.jpg", L"folder.jpg", L"cover.png", L"front.jpg"}) {
-    auto p = fs::path(song.path).parent_path() / file;
-    auto image = make_unique<Bitmap>(p.c_str());
-    if (image->GetLastStatus() == Ok) {
-      cover = std::move(image);
-      break;
-    }
+  if (!artThread.joinable())
+    return;
+  W path;
+  prefs.sql("SELECT image FROM covers WHERE path=?", {song.path},
+            [&](auto r) { path = r[0]; });
+  {
+    lock_guard guard(artMutex);
+    pending = {song, path, online, ++artGeneration};
   }
+  artCV.notify_one();
 }
 void play(int i, int ms = 0) {
   if (i < 0 || i >= int(queueList.size()))
@@ -124,24 +164,25 @@ W picker() {
   of.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
   return GetOpenFileName(&of) ? buf.data() : L"";
 }
-Track readTrack(W path) {
-  Media m;
-  m.open(path);
-  auto title = m.tag("title");
-  if (title.empty())
-    title = fs::path(path).stem().wstring();
-  return {path, title, m.tag("artist"), m.tag("album"),
-          int(max<int64_t>(0, m.f->duration / 1000))};
-}
 void add(W path) {
-  if (path.empty())
-    return;
-  try {
-    library.push_back(readTrack(path));
-    filterRows();
-  } catch (...) {
-    notice = L"Unable to read audio";
+  if (!path.empty()) {
+    catalog.enqueue(path);
+    notice = L"Indexing music…";
     redraw();
+  }
+}
+void folder() {
+  ComPtr<IFileOpenDialog> dialog;
+  if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL,
+                              IID_PPV_ARGS(&dialog))))
+    return;
+  dialog->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+  ComPtr<IShellItem> item;
+  PWSTR path;
+  if (SUCCEEDED(dialog->Show(win)) && SUCCEEDED(dialog->GetResult(&item)) &&
+      SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+    add(path);
+    CoTaskMemFree(path);
   }
 }
 void settings() {
@@ -150,6 +191,9 @@ void settings() {
   auto item = [&](int id, W text, bool on = false) {
     AppendMenu(menu, on ? MF_CHECKED : 0, id, text.c_str());
   };
+  item(5, L"Watch music folder…");
+  item(6, L"Online covers via MusicBrainz release ID", online);
+  item(7, L"Choose current artwork…");
   item(1, L"Light appearance", light);
   item(2, L"Pure · WASAPI exclusive", pure);
   item(3, L"Signal path");
@@ -162,6 +206,20 @@ void settings() {
   GetCursorPos(&p);
   int result = TrackPopupMenu(menu, TPM_RETURNCMD, p.x, p.y, 0, win, nullptr);
   DestroyMenu(menu);
+  if (result == 5)
+    folder();
+  if (result == 6) {
+    online = !online;
+    if (current >= 0)
+      artwork(now());
+  }
+  if (result == 7 && current >= 0) {
+    auto p = picker();
+    if (!p.empty()) {
+      prefs.sql("REPLACE INTO covers VALUES(?,?)", {now().path, p});
+      artwork(now());
+    }
+  }
   if (result == 1)
     light = !light;
   if (result == 2)
@@ -334,7 +392,7 @@ void paint(Graphics &g, float w, float h) {
     g.DrawImage(cover.get(), art);
   else {
     LinearGradientBrush sky(PointF(art.X, top),
-                            PointF(x + side * .44f, top + side),
+                            PointF(x + side * .5f, top + side),
                             Color(218, 162, 241), Color(48, 15, 102));
     g.FillRectangle(&sky, art);
     auto st = g.Save();
@@ -408,6 +466,35 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   float w = r.right / dpi, h = r.bottom / dpi;
   float a = GET_X_LPARAM(lp) / dpi, b = GET_Y_LPARAM(lp) / dpi;
   switch (msg) {
+  case indexed:
+    try {
+      library = catalog.load();
+      filterRows();
+      notice = wp ? L"Some paths could not be read" : L"";
+    } catch (...) {
+      notice = L"Index error";
+    }
+    redraw();
+    return 0;
+  case indexed + 1:
+    if (wp == artGeneration) {
+      lock_guard guard(artMutex);
+      cover = std::move(incoming);
+      if (cover) {
+        int r = 0, g = 0, b = 0;
+        for (int i = 0; i < 640; i += 40)
+          for (int j = 0; j < 640; j += 40) {
+            Color c;
+            cover->GetPixel(i, j, &c);
+            r += c.GetR();
+            g += c.GetG();
+            b += c.GetB();
+          }
+        tint = Color(24 + r / 430, 10 + g / 430, 52 + b / 430);
+      }
+      redraw();
+    }
+    return 0;
   case WM_GETMINMAXINFO:
     ((MINMAXINFO *)lp)->ptMinTrackSize = {LONG((compact ? 365 : 790) * dpi),
                                           LONG(600 * dpi)};
@@ -559,6 +646,21 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     CLSIDFromString(L"{557CF406-1A04-11D3-9A73-0000F81EF32E}", &png);
     return bmp.Save(L"preview.png", &png, nullptr);
   }
+  try {
+    wchar_t base[MAX_PATH];
+    SHGetFolderPath(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, base);
+    home = fs::path(base) / L"Lilium";
+    fs::create_directories(home);
+    prefs.open(home / L"state.db");
+    prefs.sql("CREATE TABLE IF NOT EXISTS covers(path TEXT PRIMARY KEY,image)");
+    catalog.start(win, home / L"music.db");
+    library = catalog.load();
+    filterRows();
+    artThread = thread(artLoop);
+  } catch (...) {
+    MessageBox(win, L"Unable to initialize local database", L"Lilium", MB_OK);
+    return 1;
+  }
   ShowWindow(win, show);
   MSG msg;
   while (GetMessage(&msg, nullptr, 0, 0) > 0) {
@@ -571,6 +673,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     }
   }
   player.cancel();
+  {
+    lock_guard guard(artMutex);
+    exiting = true;
+  }
+  artCV.notify_one();
+  artThread.join();
+  incoming.reset();
   cover.reset();
   DeleteObject(font);
   GdiplusShutdown(token);
