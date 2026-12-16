@@ -112,14 +112,29 @@ inline bool run(const fs::path &exe, W args, const fs::path &cwd,
 }
 // Upgrade only the known portable distribution. Leave adjacent music and other
 // files alone.
-constexpr const wchar_t *files[] = {
-    L"avcodec-62.dll",      L"avformat-62.dll",   L"avutil-60.dll",
-    L"swresample-6.dll",    L"verify_pcm.exe",    L"LICENSE",
-    L"README.md",           L"STATUS.md",         L"ACOUSTICS.md",
-    L"BENCHMARKS.md",       L"bootstrap.ps1",     L"codecs.ps1",
-    L"FFmpeg-LGPL-2.1.txt", L"FFmpeg-license.md", L"TagLib-LGPL-2.1.txt",
-    L"TagLib-authors.txt",  L"utfcpp-Boost.txt",  L"LLVM.txt",
-    L"FFmpeg-build.txt",    L"Lilium.exe"};
+constexpr const wchar_t *files[] = {L"avcodec-62.dll",
+                                    L"avformat-62.dll",
+                                    L"avutil-60.dll",
+                                    L"swresample-6.dll",
+                                    L"verify_pcm.exe",
+                                    L"LICENSE",
+                                    L"README.md",
+                                    L"STATUS.md",
+                                    L"ACOUSTICS.md",
+                                    L"BENCHMARKS.md",
+                                    L"bootstrap.ps1",
+                                    L"codecs.ps1",
+                                    L"FFmpeg-LGPL-2.1.txt",
+                                    L"FFmpeg-license.md",
+                                    L"TagLib-LGPL-2.1.txt",
+                                    L"TagLib-authors.txt",
+                                    L"utfcpp-Boost.txt",
+                                    L"LLVM.txt",
+                                    L"ALPHA.md",
+                                    L"GUIDE.md",
+                                    L"BUILD.md",
+                                    L"FFmpeg-build.txt",
+                                    L"Lilium.exe"};
 inline fs::path stage(const fs::path &root, Release r, vector<BYTE> &data) {
   if (data.size() != r.bytes || sha(data) != r.digest)
     throw 3;

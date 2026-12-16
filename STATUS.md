@@ -27,7 +27,7 @@ The separate 60-second FLAC run measured 0.094% CPU and a sampled playback peak 
 
 ## Distribution checklist
 
-The portable Windows ZIP is unsigned. FFmpeg is built locally from the pinned upstream source with external library autodetection and networking disabled. The library archive contains that source, TagLib, SQLite and build scripts. The ZIP contains replaceable codec DLLs and license notices. Before public release, review the source and notice bundle, resolve codec and bandwidth-extension patent questions, sign the release, test on a clean Windows machine and verify the physical signal path. The GPL-3.0-only source is public on [GitHub](https://github.com/Voccccc/Lilium). No binary release has been published. No Sony equivalence is claimed.
+The portable Windows ZIP is unsigned. FFmpeg is built locally from the pinned upstream source with external library autodetection and networking disabled. The library archive contains that source, TagLib, SQLite and build scripts. The ZIP contains replaceable codec DLLs and license notices. Before a stable release, review the source and notice bundle, resolve codec and bandwidth-extension patent questions, sign the release, test on a clean Windows machine and verify the physical signal path. The GPL-3.0-only source is public on [GitHub](https://github.com/Voccccc/Lilium). Alpha 1 is an unsigned test build. No Sony equivalence is claimed.
 
 ## Updates
 

@@ -318,3 +318,13 @@
     Transitions 5
     Sort 100k ms 28.9997
     Filter and sort ms 63.2469 hits 3664
+## 33 Bundle the guides and link the public Windows alpha
+    Init through first frame (ms after wWinMain) 63
+    Idle working set KiB 14140
+    Elapsed seconds 6.344
+    Sampled playback peak KiB 22220
+    CPU % of 8 logical CPUs 0.554165
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 27.6991
+    Filter and sort ms 61.9517 hits 3664
