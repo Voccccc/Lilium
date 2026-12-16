@@ -624,6 +624,15 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   float w = r.right / dpi, h = r.bottom / dpi;
   float a = GET_X_LPARAM(lp) / dpi, b = GET_Y_LPARAM(lp) / dpi;
   switch (msg) {
+  case indexed + 2:
+    MessageBox(
+        win,
+        wp ? (to_wstring(wp) + L" file(s) could not be updated. Check format, "
+                               L"permissions and available space.")
+                 .c_str()
+           : L"Tags saved. Audio packet comparisons passed.",
+        L"Music library", MB_OK);
+    return 0;
   case indexed:
     try {
       reload();
@@ -891,6 +900,13 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     EndPaint(hwnd, &ps);
     return 0;
   }
+  case WM_CLOSE:
+    if (writing) {
+      MessageBox(win, L"Please wait for the tag update to finish.", L"Lilium",
+                 MB_OK);
+      return 0;
+    }
+    break;
   case WM_DESTROY:
     PostQuitMessage(0);
     return 0;
@@ -985,6 +1001,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       return 1;
     for (auto p : {View::Sound, View::Settings, View::Equalizer}) {
       panel = p;
+      if (p == View::Settings)
+        outputs = devices();
       light = p == View::Settings;
       {
         Graphics g(&bmp);
@@ -1039,6 +1057,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   } catch (...) {
     MessageBox(win, L"Session save failed", L"Lilium", 0);
   }
+  if (writer.joinable())
+    writer.join();
   player.cancel();
   {
     lock_guard guard(artMutex);

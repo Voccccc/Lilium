@@ -13,6 +13,7 @@ try {
    if($LASTEXITCODE){throw "Decode comparison failed for $ext with code $LASTEXITCODE"}
    Write-Output "Passed $ext"
  }
+ foreach($fmt in "wav","mp3","flac","aiff","m4a","ogg","opus"){./tag_test.exe "test.$fmt";if($LASTEXITCODE){throw "Metadata test failed for $fmt"};Write-Output "Tag check $fmt passed"}
  foreach($attempt in 1,2){
   $smoke=Start-Process ./Lilium.exe -ArgumentList '--smoke' -WindowStyle Hidden -WorkingDirectory (Get-Location) -PassThru -Wait
   if($smoke.ExitCode){throw "Startup test failed with $($smoke.ExitCode)"}
@@ -24,4 +25,5 @@ try {
  Get-Content measurements.txt
  if($p.ExitCode){throw "Integration test returned $($p.ExitCode)"}
 } finally { Pop-Location }
+
 

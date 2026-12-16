@@ -28,3 +28,13 @@
     Transitions 5
     Sort 100k ms 15
     Filter and sort ms 63 hits 3664
+## 13 Verify tag edits on staged copies and preserve original files
+    Init through first frame (ms after wWinMain) 109
+    Idle working set KiB 19008
+    Elapsed seconds 6.125
+    Sampled playback peak KiB 29016
+    CPU % of 8 logical CPUs 0.797194
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 16
+    Filter and sort ms 47 hits 3664

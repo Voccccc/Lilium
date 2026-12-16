@@ -115,7 +115,43 @@ void reload() {
       t->album = r[3];
     }
   });
+  for (auto &t : queueList)
+    if (!t.segment && lookup.contains(t.path) && lookup[t.path])
+      t = *lookup[t.path];
   filterRows();
+}
+#include "tags.hpp"
+std::jthread writer;
+atomic_bool writing = false;
+INT_PTR CALLBACK tagsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+  auto *p = (metadata::Changes *)GetWindowLongPtr(h, DWLP_USER);
+  if (m == WM_INITDIALOG) {
+    p = (metadata::Changes *)l;
+    SetWindowLongPtr(h, DWLP_USER, l);
+    EnableWindow(GetDlgItem(h, 200), !p->batch);
+    SetDlgItemText(h, 200, p->batch ? L"Multiple tracks" : p->title.c_str());
+    SetDlgItemText(h, 201, p->artist.c_str());
+    SetDlgItemText(h, 202, p->album.c_str());
+    return TRUE;
+  }
+  if (m == WM_COMMAND && LOWORD(w) == IDCANCEL) {
+    EndDialog(h, 0);
+    return TRUE;
+  }
+  if (m == WM_COMMAND && LOWORD(w) == IDOK) {
+    wchar_t text[1024];
+    auto read = [&](int id) {
+      GetDlgItemText(h, id, text, 1024);
+      return W(text);
+    };
+    p->title = p->batch ? L"" : read(200);
+    p->artist = read(201);
+    p->album = read(202);
+    p->write = IsDlgButtonChecked(h, 203) == BST_CHECKED;
+    EndDialog(h, 1);
+    return TRUE;
+  }
+  return FALSE;
 }
 void editTags(bool batch) {
   if (grouped()) {
@@ -124,25 +160,71 @@ void editTags(bool batch) {
   }
   if (page == 3 || selected >= int(rows.size()))
     return;
-  auto &t = library[rows[selected]];
-  W title = batch ? L"" : ask(L"Library title", t.title),
-    artist = ask(batch ? L"Artist for all matching tracks" : L"Library artist",
-                 batch ? L"" : t.artist),
-    album = ask(batch ? L"Album for all matching tracks" : L"Library album",
-                batch ? L"" : t.album);
-  if (title.empty() && artist.empty() && album.empty())
+  if (writing) {
+    MessageBox(win, L"A tag update is already running.", L"Lilium", MB_OK);
     return;
-  prefs.sql("BEGIN");
-  for (int i : rows) {
-    auto &v = library[i];
-    if (!batch && i != rows[selected])
-      continue;
-    prefs.sql("REPLACE INTO edits VALUES(?,?,?,?)",
-              {v.path, title.empty() ? v.title : title,
-               artist.empty() ? v.artist : artist,
-               album.empty() ? v.album : album});
   }
-  prefs.sql("COMMIT");
+  auto &t = library[rows[selected]];
+  metadata::Changes change;
+  change.batch = batch;
+  if (!batch) {
+    change.title = t.title;
+    change.artist = t.artist;
+    change.album = t.album;
+  }
+  if (DialogBoxParam(GetModuleHandle(nullptr), MAKEINTRESOURCE(102), win,
+                     tagsProc, (LPARAM)&change) != 1)
+    return;
+  if (change.title.empty() && change.artist.empty() && change.album.empty())
+    return;
+  vector<W> paths;
+  for (int index : rows)
+    if (batch || index == rows[selected])
+      paths.push_back(library[index].path);
+  if (change.write) {
+    if (MessageBox(win,
+                   (L"Write tags to " + to_wstring(paths.size()) +
+                    L" file(s)? Each original will be kept alongside its "
+                    L"replacement as a .bak file.")
+                       .c_str(),
+                   L"Save to music files", MB_OKCANCEL | MB_DEFBUTTON2) != IDOK)
+      return;
+    writing = true;
+    notice = L"Saving and checking audio…";
+    redraw();
+    writer = std::jthread([paths = std::move(paths), change](stop_token stop) {
+      int failed = 0;
+      for (auto &p : paths) {
+        if (stop.stop_requested())
+          break;
+        try {
+          metadata::saveFile(p, change);
+          catalog.enqueue(p);
+        } catch (...) {
+          failed++;
+        }
+      }
+      writing = false;
+      PostMessage(win, indexed + 2, failed, 0);
+    });
+    return;
+  }
+  prefs.sql("BEGIN");
+  try {
+    for (int i : rows) {
+      auto &v = library[i];
+      if (!batch && i != rows[selected])
+        continue;
+      prefs.sql("REPLACE INTO edits VALUES(?,?,?,?)",
+                {v.path, change.title.empty() ? v.title : change.title,
+                 change.artist.empty() ? v.artist : change.artist,
+                 change.album.empty() ? v.album : change.album});
+    }
+    prefs.sql("COMMIT");
+  } catch (...) {
+    prefs.sql("ROLLBACK");
+    throw;
+  }
   reload();
 }
 void loadList(fs::path path) {
