@@ -318,6 +318,7 @@ void queueEdit(int cmd) {
     if (cmd == 2) {
       if (i == current) {
         player.cancel();
+        desktop::update(L"", L"", false);
         active = false;
         KillTimer(win, 1);
         current = -1;

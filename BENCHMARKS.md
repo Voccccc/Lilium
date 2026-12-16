@@ -38,3 +38,13 @@
     Transitions 5
     Sort 100k ms 16
     Filter and sort ms 47 hits 3664
+## 14 Register native Windows media controls and handle endpoint changes
+    Init through first frame (ms after wWinMain) 78
+    Idle working set KiB 18964
+    Elapsed seconds 6.36
+    Sampled playback peak KiB 29120
+    CPU % of 8 logical CPUs 0.522062
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 0
+    Filter and sort ms 47 hits 3664

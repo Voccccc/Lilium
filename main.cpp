@@ -1,4 +1,5 @@
 #include "audio.hpp"
+#include "windows_session.hpp"
 #include <gdiplus.h>
 #include <map>
 #include <optional>
@@ -95,6 +96,7 @@ void play(int i, int ms = 0) {
   auto song = now();
   artwork(song);
   SetWindowTextW(win, (song.title + L"   •   Lilium").c_str());
+  desktop::update(song.title, song.artist, true);
   firstTrack = current;
   vector<W> following;
   if (!shuffleOn && repeatMode != 2 && !song.segment)
@@ -189,6 +191,7 @@ void chooseRow() {
 void toggle() {
   if (active) {
     player.pause(!player.paused);
+    desktop::update(now().title, now().artist, !player.paused);
     if (player.paused)
       KillTimer(win, 1);
     else
@@ -625,13 +628,13 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   float a = GET_X_LPARAM(lp) / dpi, b = GET_Y_LPARAM(lp) / dpi;
   switch (msg) {
   case indexed + 2:
-    MessageBox(
-        win,
-        wp ? (to_wstring(wp) + L" file(s) could not be updated. Check format, "
-                               L"permissions and available space.")
-                 .c_str()
-           : L"Tags saved. Audio packet comparisons passed.",
-        L"Music library", MB_OK);
+    MessageBox(win,
+               wp ? (to_wstring(wp) +
+                     L" file(s) could not be updated. Check format, "
+                     L"permissions and available space.")
+                        .c_str()
+                  : L"Tags saved. Audio packet comparisons passed.",
+               L"Music library", MB_OK);
     return 0;
   case indexed:
     try {
@@ -746,6 +749,34 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                       max(0, int(rows.size()) - visible));
     redraw();
     return 0;
+  case desktop::transportKey:
+    if (wp == desktop::Next)
+      nextSong(1);
+    if (wp == desktop::Previous)
+      nextSong(-1);
+    if ((wp == desktop::Play && (!active || player.paused)) ||
+        (wp == desktop::Pause && active && !player.paused))
+      toggle();
+    return 0;
+  case desktop::outputChanged:
+    if (panel == View::Settings || panel == View::Outputs) {
+      outputs = devices();
+      redraw();
+    }
+    if (wp && device.empty() && active) {
+      if (!pure)
+        reconfigure();
+      else {
+        resumeMs = player.position;
+        player.cancel();
+        active = false;
+        KillTimer(win, 1);
+        notice = L"Output changed. Press play to resume Pure.";
+        desktop::update(L"", L"", false);
+        redraw();
+      }
+    }
+    return 0;
   case WM_APPCOMMAND:
     switch (GET_APPCOMMAND_LPARAM(lp)) {
     case APPCOMMAND_MEDIA_PLAY_PAUSE:
@@ -859,6 +890,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (int i = firstTrack + player.advance.load();
         current != i && i < int(queueList.size())) {
       current = i;
+      desktop::update(now().title, now().artist, true);
       redraw();
       artwork(now());
       SetWindowText(win, (now().title + L"   •   Lilium").c_str());
@@ -868,6 +900,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       active = false;
       KillTimer(win, 1);
       notice = player.error;
+      desktop::update(L"", L"", false);
       if (notice.empty())
         nextSong(1, true);
     }
@@ -908,6 +941,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     break;
   case WM_DESTROY:
+    desktop::disconnect();
     PostQuitMessage(0);
     return 0;
   }
@@ -1036,8 +1070,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     MessageBox(win, L"Unable to initialize local database", L"Lilium", MB_OK);
     return 1;
   }
+  bool connected = desktop::connect(win);
   ShowWindow(win, show);
   if (W(args) == L"--smoke") {
+    ofstream("session-status.txt")
+        << (connected ? "Windows session registered" : "Media keys fallback");
     SendMessage(win, WM_KEYDOWN, '2', 0);
     SendMessage(win, WM_KEYDOWN, '1', 0);
     PostMessage(win, WM_CLOSE, 0, 0);
