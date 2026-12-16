@@ -64,7 +64,10 @@ struct Catalog {
   set<W> roots;
   HANDLE quit = CreateEvent(nullptr, TRUE, FALSE, nullptr);
   ~Catalog() {
-    SetEvent(quit);
+    {
+      lock_guard guard(lock);
+      SetEvent(quit);
+    }
     cv.notify_all();
     if (scanner.joinable())
       scanner.join();

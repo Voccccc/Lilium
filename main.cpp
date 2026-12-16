@@ -1,5 +1,7 @@
 #include "audio.hpp"
 #include <gdiplus.h>
+#include <map>
+#include <optional>
 #include <random>
 #include <shlobj.h>
 #include <windowsx.h>
@@ -56,7 +58,7 @@ bool light = false, pure = false, shuffleOn = false, compact = false,
      active = false;
 W device, notice, query;
 float dpi = 1;
-unique_ptr<Bitmap> cover;
+unique_ptr<Bitmap> cover, fallback;
 Color tint(88, 43, 145);
 Track now() { return current >= 0 ? queueList[current] : Track{}; }
 W stamp(int ms) {
@@ -64,7 +66,10 @@ W stamp(int ms) {
   swprintf(s, 32, L"%d:%02d", ms / 60000, ms / 1000 % 60);
   return s;
 }
-void redraw() { InvalidateRect(win, nullptr, FALSE); }
+void redraw() {
+  if (win)
+    InvalidateRect(win, nullptr, FALSE);
+}
 void artwork(Track song) {
   cover.reset();
   tint = Color(88, 43, 145);
@@ -122,13 +127,23 @@ W lower(W s) {
   return s;
 }
 vector<Track> &source() { return page == 3 ? queueList : library; }
+map<int, vector<int>> groups;
+optional<W> drill;
+int drillPage = 0;
+bool descending = false;
+bool grouped() { return (page == 1 || page == 2) && !drill; }
+W groupKey(const Track &t) { return page == 1 ? t.album : t.artist; }
 void filterRows() {
+  groups.clear();
+  if (page != drillPage)
+    drill.reset();
   rows.clear();
   auto &v = source();
   for (int i = 0; i < int(v.size()); i++)
-    if (query.empty() ||
-        lower(v[i].title + L" " + v[i].artist + L" " + v[i].album)
-                .find(query) != W::npos)
+    if ((!drill || groupKey(v[i]) == *drill) &&
+        (query.empty() ||
+         lower(v[i].title + L" " + v[i].artist + L" " + v[i].album)
+                 .find(query) != W::npos))
       rows.push_back(i);
   if (page != 3)
     stable_sort(rows.begin(), rows.end(), [&](int i, int j) {
@@ -138,6 +153,17 @@ void filterRows() {
              : page == 2 ? a.artist < b.artist
                          : a.title < b.title;
     });
+  if (grouped()) {
+    vector<int> reps;
+    for (int i : rows) {
+      if (reps.empty() || groupKey(v[i]) != groupKey(v[reps.back()]))
+        reps.push_back(i);
+      groups[reps.back()].push_back(i);
+    }
+    rows.swap(reps);
+  }
+  if (descending && page != 3)
+    reverse(rows.begin(), rows.end());
   scrollRow = selected = 0;
   redraw();
 }
@@ -145,6 +171,12 @@ void filterRows() {
 void chooseRow() {
   if (selected >= int(rows.size()))
     return;
+  if (grouped()) {
+    drillPage = page;
+    drill = groupKey(library[rows[selected]]);
+    filterRows();
+    return;
+  }
   if (page == 3)
     play(rows[selected]);
   else {
@@ -414,13 +446,22 @@ void paint(Graphics &g, float w, float h) {
   };
   if (!compact) {
     lily(g, 42, 37, 31, accent);
-    label(L"Lilium", 68, 36, 145, 25, ink, false, true);
+    if (drill) {
+      hit(64, 12, left - 218, 50, [] {
+        drill.reset();
+        filterRows();
+      });
+      label(L"‹  " + (drill->empty() ? W(L"Unknown") : *drill), 68, 36,
+            left - 222, 18, ink, false, true);
+    } else
+      label(L"Lilium", 68, 36, 145, 25, ink, false, true);
     hit(left - 146, 14, 126, 44, [] { add(picker()); });
     label(L"＋  Add music", left - 146, 36, 126, 15, accent, true, true);
     W tabs[] = {L"Tracks", L"Albums", L"Artists", L"Queue"};
     for (int i = 0; i < 4; i++) {
       float a = 24 + i * (left - 48) / 4;
       hit(a, 74, (left - 48) / 4, 42, [i] {
+        drill.reset();
         page = i;
         filterRows();
       });
@@ -432,8 +473,18 @@ void paint(Graphics &g, float w, float h) {
       }
     }
     label(L"\xE721", 26, 148, 32, 17, sub, true, false, true);
-    label(to_wstring(rows.size()) + L" tracks", left - 112, 148, 96, 13, sub,
-          true);
+    if (page != 3)
+      hit(left - 112, 129, 96, 36, [] {
+        descending = !descending;
+        filterRows();
+      });
+    label(
+        to_wstring(rows.size()) +
+            (grouped() ? (page == 1 ? L" albums" : L" artists") : L" tracks") +
+            (page == 3    ? L""
+             : descending ? L" ↓"
+                          : L" ↑"),
+        left - 112, 148, 96, 13, sub, true);
     Pen line(Color(45, 161, 146, 192));
     g.DrawLine(&line, 26.f, 170.f, left - 26, 170.f);
     visible = max(1, int((h - 180) / 62));
@@ -462,13 +513,16 @@ void paint(Graphics &g, float w, float h) {
       });
       label(playing ? L"♫" : to_wstring(i + 1), 12, y + 30, 45, 14,
             playing ? accent : sub, true);
-      label(page == 1   ? (t.album.empty() ? L"Unknown album" : t.album)
-            : page == 2 ? (t.artist.empty() ? L"Unknown artist" : t.artist)
-                        : t.title,
+      label(!drill && page == 1 ? (t.album.empty() ? L"Unknown album" : t.album)
+            : !drill && page == 2
+                ? (t.artist.empty() ? L"Unknown artist" : t.artist)
+                : t.title,
             65, y + 19, left - 143, 16, playing ? accent : ink, false, true);
-      label(page == 0 || page == 3 ? details(t) : t.title, 65, y + 42,
-            left - 143, 13, sub);
-      label(stamp(t.duration), left - 78, y + 30, 65, 13, sub, true);
+      label(grouped() ? to_wstring(groups[rows[i]].size()) + L" tracks"
+                      : details(t),
+            65, y + 42, left - 143, 13, sub);
+      label(grouped() ? L"›" : stamp(t.duration), left - 78, y + 30, 65, 13,
+            sub, true);
     }
   }
   label(L"N O W   P L A Y I N G", left + 50, 33, right - 100, 12, soft, true,
@@ -489,21 +543,23 @@ void paint(Graphics &g, float w, float h) {
   if (cover)
     g.DrawImage(cover.get(), art);
   else {
-    LinearGradientBrush sky(PointF(art.X, top),
-                            PointF(x + side * .5f, top + side),
-                            Color(218, 162, 241), Color(48, 15, 102));
-    g.FillRectangle(&sky, art);
-    auto st = g.Save();
-    g.SetClip(art);
-    g.TranslateTransform(art.X, top);
-    g.ScaleTransform(side / 360, side / 360);
-    for (int i = 0; i < 155; i++) {
-      Pen wave(Color(65, 231, 187, 255), .72f);
-      g.DrawBezier(&wave, -10.f, 155.f + i * .9f, 140.f, 320.f - i * 1.35f,
-                   260.f, 330.f + i, 375.f, 60.f + i * 1.25f);
+    if (!fallback) {
+      fallback = make_unique<Bitmap>(720, 720);
+      Graphics canvas(fallback.get());
+      canvas.SetSmoothingMode(SmoothingModeAntiAlias);
+      canvas.ScaleTransform(2.f, 2.f);
+      LinearGradientBrush sky(PointF(-1, -1), PointF(361, 361),
+                              Color(218, 162, 241), Color(48, 15, 102));
+      canvas.FillRectangle(&sky, 0, 0, 360, 360);
+      for (int i = 0; i < 155; i++) {
+        Pen wave(Color(65, 231, 187, 255), .72f);
+        canvas.DrawBezier(&wave, -10.f, 155.f + i * .9f, 140.f,
+                          320.f - i * 1.35f, 260.f, 330.f + i, 375.f,
+                          60.f + i * 1.25f);
+      }
+      lily(canvas, 180, 157, 90, white);
     }
-    lily(g, 180, 157, 90, white);
-    g.Restore(st);
+    g.DrawImage(fallback.get(), art);
   }
   auto song = now();
   float mid = top + side + 37;
@@ -735,11 +791,28 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return 0;
   }
   case WM_KEYDOWN:
+    if (wp == VK_ESCAPE && drill) {
+      drill.reset();
+      filterRows();
+    }
+    if (!pure && (wp == VK_OEM_PLUS || wp == VK_OEM_MINUS)) {
+      player.volume =
+          clamp(player.volume.load() + (wp == VK_OEM_PLUS ? 5 : -5), 0, 100);
+      redraw();
+    }
+    if ((wp == VK_LEFT || wp == VK_RIGHT) &&
+        (GetKeyState(VK_CONTROL) & 0x8000) && current >= 0) {
+      play(current,
+           clamp(player.position.load() + (wp == VK_LEFT ? -5000 : 5000), 0,
+                 max(0, now().duration - 1)));
+      return 0;
+    }
     if (wp == VK_DELETE && page == 3)
       queueEdit(2);
     if (wp == 'Q')
       queueEdit(1);
     if (wp >= '1' && wp <= '4') {
+      drill.reset();
       page = wp - '1';
       filterRows();
     }
@@ -826,9 +899,29 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   GdiplusStartup(&token, &input, nullptr);
   WNDCLASS wc{};
   wc.style = CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW;
-  wc.lpfnWndProc = proc;
+  wc.lpfnWndProc = [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT {
+    try {
+      return proc(h, m, w, l);
+    } catch (...) {
+      notice = L"Operation failed";
+      return 0;
+    }
+  };
   wc.hInstance = inst;
   wc.lpszClassName = L"Lilium";
+  HICON appIcon = nullptr;
+  {
+    Bitmap icon(64, 64);
+    {
+      Graphics g(&icon);
+      g.SetSmoothingMode(SmoothingModeAntiAlias);
+      SolidBrush purple(Color(102, 54, 166));
+      g.FillEllipse(&purple, 0, 0, 64, 64);
+      lily(g, 32, 33, 44, Color(255, 255, 255));
+    }
+    icon.GetHICON(&appIcon);
+  }
+  wc.hIcon = appIcon;
   RegisterClass(&wc);
   win = CreateWindow(wc.lpszClassName, L"Lilium",
                      WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT,
@@ -857,19 +950,29 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   try {
     wchar_t base[MAX_PATH];
     SHGetFolderPath(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, base);
-    home = fs::path(base) / L"Lilium";
+    home = W(args) == L"--smoke" ? fs::current_path() / L"smoke-test"
+                                 : fs::path(base) / L"Lilium";
     fs::create_directories(home);
     prefs.open(home / L"state.db");
     prefs.sql("CREATE TABLE IF NOT EXISTS covers(path TEXT PRIMARY KEY,image)");
     catalog.start(win, home / L"music.db");
+    restore();
     reload();
     artThread = thread(artLoop);
-    restore();
+    if (current >= 0)
+      artwork(now());
   } catch (...) {
+    if (W(args) == L"--smoke")
+      return 10;
     MessageBox(win, L"Unable to initialize local database", L"Lilium", MB_OK);
     return 1;
   }
   ShowWindow(win, show);
+  if (W(args) == L"--smoke") {
+    SendMessage(win, WM_KEYDOWN, '2', 0);
+    SendMessage(win, WM_KEYDOWN, '1', 0);
+    PostMessage(win, WM_CLOSE, 0, 0);
+  }
   MSG msg;
   while (GetMessage(&msg, nullptr, 0, 0) > 0) {
     if (msg.hwnd == searchBox && msg.message == WM_KEYDOWN &&
@@ -894,7 +997,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   artThread.join();
   incoming.reset();
   cover.reset();
+  fallback.reset();
   back.reset();
+  DestroyIcon(appIcon);
   DeleteObject(font);
   GdiplusShutdown(token);
   CoUninitialize();

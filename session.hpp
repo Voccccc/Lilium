@@ -118,6 +118,10 @@ void reload() {
   filterRows();
 }
 void editTags(bool batch) {
+  if (grouped()) {
+    MessageBox(win, L"Open an album or artist to edit tracks.", L"Lilium", 0);
+    return;
+  }
   if (page == 3 || selected >= int(rows.size()))
     return;
   auto &t = library[rows[selected]];
@@ -223,7 +227,11 @@ void queueEdit(int cmd) {
     return;
   int i = rows[selected];
   if (cmd == 1) {
-    queueList.push_back(source()[i]);
+    if (grouped()) {
+      for (int j : groups[i])
+        queueList.push_back(library[j]);
+    } else
+      queueList.push_back(source()[i]);
   } else if (page == 3) {
     if (cmd == 2) {
       if (i == current) {

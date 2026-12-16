@@ -25,6 +25,20 @@ int wmain(int argc, wchar_t **argv) {
     for (int i = 1; i < argc; i++) {
       Media file;
       file.open(argv[i]);
+      auto ext = fs::path(argv[i]).extension();
+      if (ext == L".opus" || ext == L".ogg" || ext == L".mp3" ||
+          ext == L".aac") {
+        int count = 0;
+        file.decode(false, 0, stop, [&](BYTE *b, int n) {
+          for (int j = 0; j < n * 2; j++)
+            if (!isfinite(((float *)b)[j]))
+              throw 1;
+          count += n;
+        });
+        if (abs(count - file.rate) > 4096)
+          return 8;
+        continue;
+      }
       off = 44100;
       file.decode(true, 500, stop, [&](BYTE *b, int n) {
         if (off + 2 * n > 88200 || memcmp(b, samples.data() + off, n * 4))
@@ -46,6 +60,33 @@ int wmain(int argc, wchar_t **argv) {
     });
     if (off != 88200)
       return 5;
+    Media resample;
+    resample.open(L"test.wav");
+    int frames = 0;
+    resample.decode(false, 0, stop, [&](BYTE *, int n) { frames += n; }, 88200);
+    if (frames != 88200)
+      return 6;
+    vector<BYTE> pcm(88200 * 3);
+    for (size_t j = 0; j < pcm.size(); ++j)
+      pcm[j] = BYTE(j * 43 + 7);
+    h[1] = 36 + pcm.size();
+    h[7] = 44100 * 6;
+    h[8] = 24 * 65536 + 6;
+    h[10] = pcm.size();
+    f = fopen("packed.wav", "wb");
+    fwrite(h, 1, 44, f);
+    fwrite(pcm.data(), 1, pcm.size(), f);
+    fclose(f);
+    Media packed;
+    packed.open(L"packed.wav");
+    off = 0;
+    packed.decode(true, 0, stop, [&](BYTE *data, int n) {
+      if (off + 6 * n > pcm.size() || memcmp(data, pcm.data() + off, n * 6))
+        throw 1;
+      off += n * 6;
+    });
+    if (off != pcm.size())
+      return 7;
     return 0;
   } catch (...) {
     return 2;
