@@ -286,3 +286,13 @@
     Filter and sort ms 60.4595 hits 3664
     Native idle 100004 tracks at 1307x878 pixels, 38260 KiB
     Process creation through hidden native paint ms 548.792
+## 30 Check local album artwork with the native player and exclude attachments
+    Init through first frame (ms after wWinMain) 62
+    Idle working set KiB 14212
+    Elapsed seconds 6.297
+    Sampled playback peak KiB 22320
+    CPU % of 8 logical CPUs 0.434235
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 30.3232
+    Filter and sort ms 60.177 hits 3664

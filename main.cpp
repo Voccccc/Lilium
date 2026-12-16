@@ -1329,6 +1329,35 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       }
     return 0;
   }
+  if (W(args).starts_with(L"--art-preview ")) {
+    int n = 0;
+    auto argv = CommandLineToArgvW(GetCommandLineW(), &n);
+    if (!argv || n != 3)
+      return 45;
+    W path = argv[2];
+    LocalFree(argv);
+    try {
+      auto t = readTrack(path);
+      library.push_back(t);
+      queueList = library;
+      current = 0;
+      filterRows();
+      incoming = discover(t, {}, false, false, {});
+      if (!incoming)
+        return 46;
+      SendMessage(win, indexed + 1, artGeneration, 0);
+      Bitmap bmp(1040, 700);
+      {
+        Graphics g(&bmp);
+        paint(g, 1040, 700);
+      }
+      CLSID png;
+      CLSIDFromString(L"{557CF406-1A04-11D3-9A73-0000F81EF32E}", &png);
+      return bmp.Save(L"track.png", &png, nullptr) == Ok ? 0 : 47;
+    } catch (...) {
+      return 48;
+    }
+  }
   if (W(args) == L"--preview") {
     Bitmap bmp(1040, 700);
     {
