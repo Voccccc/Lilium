@@ -1410,6 +1410,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   ShowWindow(win, show);
   if (W(args) == L"--idle-check") {
     SendMessage(win, WM_PAINT, 0, 0);
+    // Count DLL initialization as well as indexing and first paint.
+    FILETIME created, end, kernel, user, painted;
+    GetSystemTimePreciseAsFileTime(&painted);
+    if (GetProcessTimes(GetCurrentProcess(), &created, &end, &kernel, &user)) {
+      auto ticks = [](FILETIME v) {
+        return (uint64_t(v.dwHighDateTime) << 32) | v.dwLowDateTime;
+      };
+      ofstream("startup.txt")
+          << "Process creation through hidden native paint ms "
+          << (ticks(painted) - ticks(created)) / 10000.0 << endl;
+    }
     if (!SetTimer(win, 3, 2500, [](HWND hwnd, UINT, UINT_PTR id, DWORD) {
           KillTimer(hwnd, id);
           if (back)

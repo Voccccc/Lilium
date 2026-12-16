@@ -1,20 +1,24 @@
 $ErrorActionPreference='Stop'
 $dest='out/Lilium'
 New-Item -ItemType Directory -Force $dest | Out-Null
-$runtime=@('Lilium.exe','avcodec-62.dll','avformat-62.dll','avutil-60.dll','swresample-6.dll')
+$runtime=@('Lilium.exe','verify_pcm.exe','avcodec-62.dll','avformat-62.dll','avutil-60.dll','swresample-6.dll')
 foreach($name in $runtime){
  Copy-Item -LiteralPath "build/$name" -Destination $dest
 }
-Copy-Item LICENSE,README.md,STATUS.md,ACOUSTICS.md,BENCHMARKS.md,bootstrap.ps1 -Destination $dest
-Copy-Item deps/LICENSE.txt "$dest/FFmpeg-LGPL-3.txt"
-Copy-Item deps/GPL.txt "$dest/GPL-3.txt"
+Copy-Item codecs.ps1,LICENSE,README.md,STATUS.md,ACOUSTICS.md,BENCHMARKS.md,bootstrap.ps1 -Destination $dest
+Copy-Item deps/audio-build/COPYING.LGPLv2.1 "$dest/FFmpeg-LGPL-2.1.txt"
+Copy-Item deps/audio-build/LICENSE.md "$dest/FFmpeg-license.md"
 Copy-Item deps/taglib-2.3.2/COPYING.MPL "$dest/TagLib-MPL-1.1.txt"
 Copy-Item deps/taglib-2.3.2/AUTHORS "$dest/TagLib-authors.txt"
 Copy-Item deps/taglib-2.3.2/3rdparty/utfcpp/LICENSE "$dest/utfcpp-Boost.txt"
 Copy-Item "$(Split-Path (Get-Command clang++).Source)/../LICENSE.TXT" "$dest/LLVM.txt"
-deps/bin/ffmpeg.exe -version | Set-Content "$dest/FFmpeg-build.txt"
+@('FFmpeg ffe6cbcbb34c2e352d18ca16b998e4887354a418', (clang --version | Select-Object -First 1), (Get-Content deps/audio-build/ffbuild/config.mak | Where-Object {$_ -match '^FFMPEG_CONFIGURATION='})) | Set-Content "$dest/FFmpeg-build.txt"
+foreach($dll in $runtime | Where-Object {$_ -like '*.dll'}){
+ $component=$dll.Split('-')[0]
+ if((Get-FileHash "$dest/$dll").Hash -ne (Get-FileHash "deps/audio-build/lib$component/$dll").Hash){throw "Unexpected codec $dll"}
+}
 # Explicit file list keeps local profiles and unrelated files out of the archive.
-$items=$runtime+@('LICENSE','README.md','STATUS.md','ACOUSTICS.md','BENCHMARKS.md','bootstrap.ps1','FFmpeg-LGPL-3.txt','GPL-3.txt','TagLib-MPL-1.1.txt','TagLib-authors.txt','utfcpp-Boost.txt','LLVM.txt','FFmpeg-build.txt')
+$items=$runtime+@('LICENSE','README.md','STATUS.md','ACOUSTICS.md','BENCHMARKS.md','bootstrap.ps1','codecs.ps1','FFmpeg-LGPL-2.1.txt','FFmpeg-license.md','TagLib-MPL-1.1.txt','TagLib-authors.txt','utfcpp-Boost.txt','LLVM.txt','FFmpeg-build.txt')
 $archive='out/Lilium-win64-preview.zip'
 $files=$items|ForEach-Object {"Lilium/$_"}
 tar.exe -a -cf $archive -C out @files
@@ -28,5 +32,13 @@ foreach($mode in '--preview','--verify-controls','--smoke'){
  $test=Start-Process "$check/Lilium/Lilium.exe" -ArgumentList $mode -WorkingDirectory $check -WindowStyle Hidden -Wait -PassThru
  if($test.ExitCode){throw "Extracted executable failed $mode"}
 }
+Push-Location $check
+try{
+ ./Lilium/verify_pcm.exe
+ if($LASTEXITCODE){throw 'Packaged PCM verifier failed'}
+}finally{Pop-Location}
+# Corresponding source for libraries is kept separate from the portable player.
+tar.exe -a -cf out/Lilium-library-sources.zip codecs.ps1 bootstrap.ps1 deps/ffmpeg-source.tar.gz deps/taglib.tar.gz deps/sql.zip
+if($LASTEXITCODE){throw 'Library source archive failed'}
 Get-Item $archive | Select-Object FullName,Length
 (Get-FileHash $archive).Hash

@@ -274,3 +274,15 @@
     44100 Hz 32-bit unsupported or unavailable: Pure rejected: no exact device format for this PCM stream
     Exact match: 120137 frames, 197 frames of leading delay
     48000 Hz 32-bit unsupported or unavailable: Pure rejected: no exact device format for this PCM stream
+## 29 Ship portable preview, verifier and matching library sources with startup measurements
+    Init through first frame (ms after wWinMain) 78
+    Idle working set KiB 14124
+    Elapsed seconds 6.328
+    Sampled playback peak KiB 22312
+    CPU % of 8 logical CPUs 0.586431
+    Starvation observations 0
+    Transitions 5
+    Sort 100k ms 32.311
+    Filter and sort ms 60.4595 hits 3664
+    Native idle 100004 tracks at 1307x878 pixels, 38260 KiB
+    Process creation through hidden native paint ms 548.792

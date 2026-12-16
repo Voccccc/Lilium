@@ -1,11 +1,13 @@
 # Lilium
 Native Windows 10/11 x64 music player under the MIT license. In development.
 
-Run ./bootstrap.ps1, cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release, then cmake --build build. Use LLVM-MinGW on PATH. Win32 and GDI+ avoid a GUI runtime. The visual reference is the [Xperia Z3 player](https://www.whathifi.com/sony/xperia-z3/review). No assets are reused.
+Run ./bootstrap.ps1, cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release, then cmake --build build. Use PowerShell 7, Git for Windows, CMake, Ninja, GNU mingw32-make and LLVM-MinGW on PATH. The bootstrap script builds the four audio DLLs locally with Git Bash. Run it in the repository root. Win32 and GDI+ avoid a GUI runtime. The visual reference is the [Xperia Z3 player](https://www.whathifi.com/sony/xperia-z3/review). No assets are reused.
 
 [TagLib 2.3.2](https://taglib.org/releases/taglib-2.3.2.tar.gz) is built unmodified under the MPL 1.1 option. Its bundled utfcpp uses the Boost Software License. The bootstrap script pins source and binary hashes. Lilium's MIT license covers original project files.
 
-SQLite amalgamation is [public domain](https://sqlite.org/copyright.html). FFmpeg 8.1 is dynamically linked from the [BtbN LGPL build](https://github.com/BtbN/FFmpeg-Builds). Keep it replaceable. Before distributing DLLs, archive matching sources, configuration, dependencies, notices and build scripts and review [FFmpeg obligations](https://ffmpeg.org/legal.html), LLVM runtime notices and codec patents. No binary redistribution clearance is implied.
+SQLite amalgamation is [public domain](https://sqlite.org/copyright.html). Lilium links dynamically to a file-only FFmpeg build. See codecs.ps1 for the pinned source, checksum and build flags. The larger prebuilt FFmpeg tool in deps/bin generates development fixtures only. The companion library source ZIP includes the FFmpeg, TagLib and SQLite archives. Keep the codec DLLs replaceable and include notices, source and build instructions with any distribution. Public release review remains open.
+
+For an offline player build, extract the companion Lilium-library-sources.zip at the root of the Lilium source tree, run `./bootstrap.ps1 -Offline` and use the same CMake commands. The regression and soak scripts additionally need the fixture encoder from the online bootstrap.
 
 ## Play
 
@@ -19,7 +21,9 @@ The player stores the index, preferences and queue under %LOCALAPPDATA%\Lilium. 
 
 ## Sound
 
-Click **Acoustics** below the player. Restore adds upper harmonics where treble appears limited. Clarity emphasizes presence. Depth boosts bass. Balance gently levels the signal. ReplayGain reads track gain tags. The equalizer adjusts one frequency band. Drag its sliders, or select the number to type a value. Pure bypasses every effect, retaining the saved settings. Clarity, Depth, Balance and EQ crossfade during playback. Switching Restore or ReplayGain can briefly interrupt audio.
+Open **Acoustics** beside Volume. Try **Warm**, **Vocals** or **Bright** in Equalizer. **Flat** resets the ten faders. Drag a fader or focus it with Tab and use the arrow keys for 1 dB steps. Listen while dragging and double-click a band to reset it. The switch bypasses the graphic EQ and keeps your settings. Advanced opens a separate parametric band with frequency, gain and width controls.
+
+Turn on **Depth** to reveal the bass slider. Start at 5 and adjust from 0 to 10. The two channels share overload protection. Clarity adds vocal presence, Restore synthesizes high frequencies, Balance gently levels playback and ReplayGain reads track gain tags. These effects default to off. Pure bypasses all of them. Switching Restore or ReplayGain can briefly interrupt playback.
 
 ## Keyboard
 
@@ -39,6 +43,10 @@ Click **Acoustics** below the player. Restore adds upper harmonics where treble 
 ## Verification
 
 Run ./regression.ps1 from a PowerShell 7 prompt after configuring Release. It generates audio in build, runs CTest and uses the default shared audio device at zero player volume. The benchmark writes measurements.txt and library.png there. Run ./soak.ps1 after the suite to generate a minute of test audio and a synthetic disk-backed library in build. For an optional exclusive device check, run ./device_test.exe --exclusive-silence inside build. This may briefly take control of the endpoint. Run ./package.ps1 to stage a private local preview. See STATUS.md and ACOUSTICS.md for evidence and limitations.
+
+Run `./idle.ps1` after the soak test to open the generated index with an isolated profile, paint a hidden native window and check the 50 MB working-set budget.
+
+**Checking Pure**. Run `./verify_pcm.exe` in a writable test folder containing the runtime DLLs. It writes six probe WAV files, replacing files with those names. Add `--exclusive-check` to temporarily take exclusive control of the default output and send low-level nonzero test signals. It compares supported formats at the WASAPI submission boundary and reports unavailable formats separately. For a physical digital loopback, record the probe at the original sample rate and bit depth on a separate digital input, with all processing disabled. Run `./verify_pcm.exe probe-44100-16.wav capture.wav` with the corresponding file names. The complete reference must match at a frame boundary. Keep the capture short because comparison loads both files in memory.
 
 ## Architecture
 

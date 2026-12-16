@@ -12,3 +12,4 @@ $result | Set-Content build/idle.txt
 $result
 if($result -notmatch '^Native idle 100004 tracks at \d+x\d+ pixels, (\d+) KiB$'){throw 'Native window or library failed to initialize'}
 if([long]$Matches[1]*1024 -ge 50000000){throw 'Idle working set exceeds target'}
+Get-Content (Join-Path $work.FullName 'startup.txt') | Tee-Object -FilePath build/startup.txt
