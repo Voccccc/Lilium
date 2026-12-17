@@ -4,6 +4,10 @@
 
 Extract the whole archive before launching Lilium.exe. Use Add music or drop files and folders. Watch a folder under Settings → Music library indexes subfolders and tracks changes. Double-click a song to start. Double-click an album or artist to open it. Click the count to reverse sorting. Use the header to return. Right-click a row to append it to the queue or change queue order. A new selection outside Queue starts a new queue.
 
+In **Queue**, click the × beside a song to remove that occurrence. Choose **Select** for individual tracks, or **By album** or **By artist** for groups. Switch between them to fine-tune your selection. A dash means only some tracks in a group are selected. Album groups use the album title, just like the library. Search first to limit selections to matching tracks. Changing the search clears your selection.
+
+Check the track count and choose **Remove**. Your files and library stay untouched. Removing the playing track stops playback. **Undo** restores the last removal in its original order until another queue edit, a library refresh or closing Lilium. Press Play to resume a restored track.
+
 The gear menu includes appearance, output devices, signal path, library edits, online artwork, saved searches and Lilium Acoustics. Shared mode uses Windows mixing. Pure takes exclusive control at source level. **Reduce hardware volume first.** Pure ignores the player's volume. Unsupported formats fail. Check the signal path for details.
 
 M3U and M3U8 files append local paths to Queue. Save the queue to M3U8 for a static playlist. Saved searches update with the library. CUE imports accept quoted FILE and TITLE and INDEX 01. Exports list file paths only. Right-click a track for editing. Library edits stay local unless you select file write-back. File mode saves an adjacent backup per song, checks the new tags and compares the audio packets before replacement. Leave a field blank to preserve it. Check free disk space before batch writes. Raw AAC has no write-back support.
@@ -33,7 +37,10 @@ Choose Settings → Software updates → Check for updates. The check contacts G
 | Space / Left / Right | Pause or resume, previous, next |
 | Ctrl + Left / Right | Seek five seconds |
 | + / - | Shared volume |
-| Q / Delete | Append selection or remove queue entry |
+| Q / Delete | Append selection or remove selected queue tracks |
+| Ctrl+click / Shift+click | Toggle a track or select a range in Queue |
+| Ctrl+A / Ctrl+Z | Select all queue results or undo the last removal |
+| Space / Esc in selection mode | Toggle a row or leave selection mode |
 
 ## Appearance
 

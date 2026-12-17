@@ -28,6 +28,9 @@ struct Accessible : IAccessible {
             p.x + LONG(b.GetRight() * dpi), p.y + LONG(b.GetBottom() * dpi)},
            hit.role,
            long(STATE_SYSTEM_FOCUSABLE) |
+               (hit.check == 1   ? STATE_SYSTEM_CHECKED
+                : hit.check == 2 ? STATE_SYSTEM_MIXED
+                                 : 0L) |
                (int(items.size()) == focus ? STATE_SYSTEM_FOCUSED : 0L)});
     }
   }
@@ -181,7 +184,7 @@ void focusControl(int i, bool invoke) {
     keyboard = -1;
     if (hit.role != ROLE_SYSTEM_SLIDER)
       hit.fn(.5f);
-    if (hit.role == ROLE_SYSTEM_LISTITEM)
+    if (hit.role == ROLE_SYSTEM_LISTITEM && !picking.editing())
       chooseRow();
   }
   redraw();

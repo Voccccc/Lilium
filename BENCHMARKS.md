@@ -340,3 +340,7 @@ With Vector enabled, the nonzero two-track Pure packet tests matched every frame
 The animation clock targets 60 Hz. A muted Release x64 run at 1040 × 700 measured 59.16 offscreen frames per second during the draw loop, including five track changes. The six-second playback run used 1.06% of eight logical CPUs with a sampled peak of 22,068 KiB and zero starvation observations. Desktop presentation rate and frame pacing on other displays remain unmeasured.
 
 The hidden native window with 100,004 tracks at 1044 × 701 used 36,364 KiB idle and took 560 ms from process creation to paint. Artwork previews rendered at 100%, 125%, 150% and 200%. Pure packets matched across two tracks at 16 and 24 bits at 44.1 and 48 kHz. The device rejected 32-bit playback at both rates.
+
+## 39 Queue editing
+
+Grouping 100,004 queued entries into 15,001 albums, selecting all, removing them and undoing the removal took 26.44 ms in one in-memory Release run. This excludes UI painting and disk persistence. Muted playback completed five transitions with zero starvation observations.

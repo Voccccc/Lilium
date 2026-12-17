@@ -157,7 +157,27 @@ inline int benchmark(ULONGLONG start, bool soak = false) {
         << chrono::duration<double, milli>(chrono::steady_clock::now() - timer)
                .count()
         << " hits " << rows.size() << endl;
-    return rows.size() ? 0 : 5;
+    if (rows.empty())
+      return 5;
+    active = false;
+    current = -1;
+    page = 3;
+    query.clear();
+    queueList = library;
+    timer = chrono::steady_clock::now();
+    picking.begin(1);
+    filterRows(true);
+    int albums = rows.size();
+    picking.all(true);
+    removeMarked();
+    if (queueList.size())
+      return 12;
+    undoRemoval();
+    log << "Queue group, select all, remove and undo ms "
+        << chrono::duration<double, milli>(chrono::steady_clock::now() - timer)
+               .count()
+        << " albums " << albums << " tracks " << queueList.size() << endl;
+    return queueList.size() == library.size() && !lastRemoval ? 0 : 13;
   } catch (...) {
     return 6;
   }

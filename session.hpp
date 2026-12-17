@@ -155,6 +155,7 @@ void reload() {
         fresh.push_back(queueList[i]);
       }
 
+    lastRemoval.reset();
     queueList = fresh.subset(indices);
     fresh.records.resize(original);
   }
@@ -324,6 +325,7 @@ void loadList(fs::path path) {
   }
   if (list.empty())
     throw 1;
+  lastRemoval.reset();
   for (auto &t : list)
     queueList.push_back(t);
   page = 3;
@@ -352,6 +354,7 @@ void queueEdit(int cmd) {
     return;
   int i = rows[selected];
   if (cmd == 1) {
+    lastRemoval.reset();
     if (grouped()) {
       for (int j : groups[i])
         queueList.push_back(library[j]);
@@ -359,24 +362,15 @@ void queueEdit(int cmd) {
       queueList.push_back(source()[i]);
   } else if (page == 3) {
     if (cmd == 2) {
-      if (i == current) {
-        player.cancel();
-        desktop::update(L"", L"", false);
-        active = false;
-        KillTimer(win, 1);
-        current = -1;
-        resumeMs = player.position = 0;
-        cover.reset();
-        artworkPath.clear();
-        updatePalette();
-        ++artGeneration;
-      } else if (current > i)
-        --current;
-      queueList.records.erase(queueList.records.begin() + i);
+      if (!picking.editing())
+        picking.select(selected);
+      removeMarked();
+      return;
     } else {
       int j = i + (cmd == 3 ? -1 : 1);
       if (j < 0 || j >= int(queueList.size()))
         return;
+      lastRemoval.reset();
       swap(queueList.records[i], queueList.records[j]);
       if (current == i)
         current = j;
