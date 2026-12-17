@@ -5,7 +5,7 @@
 #include <bcrypt.h>
 namespace updates {
 constexpr UINT message = WM_APP + 22;
-constexpr wchar_t current[] = L"v0.2.0-alpha.4";
+constexpr wchar_t current[] = L"v0.2.0-alpha.5";
 
 constexpr wchar_t repository[] = L"/repos/Voccccc/Lilium/releases";
 constexpr wchar_t asset[] = L"Lilium-win64.zip";
