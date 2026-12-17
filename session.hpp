@@ -72,8 +72,10 @@ void restore() {
   device = options[L"device"];
   pure = val(L"pure");
   light = val(L"light");
-  dynamicColor = val(L"dynamicColor");
+  dynamicColor = !options.contains(L"dynamicColor") || val(L"dynamicColor");
   player.visualize = val(L"vector");
+  reactivity =
+      options.contains(L"reactivity") ? clamp(val(L"reactivity"), 0, 2) : 1;
   online = val(L"online");
   searchReleases = val(L"releaseSearch");
   shuffleOn = val(L"shuffle");
@@ -103,6 +105,7 @@ void persist() {
   options[L"online"] = to_wstring(online);
   options[L"releaseSearch"] = to_wstring(searchReleases);
   options[L"dynamicColor"] = to_wstring(dynamicColor);
+  options[L"reactivity"] = to_wstring(reactivity);
   options[L"vector"] = to_wstring(player.visualize.load());
   options[L"light"] = to_wstring(light);
   options[L"shuffle"] = to_wstring(shuffleOn);
@@ -364,6 +367,8 @@ void queueEdit(int cmd) {
         current = -1;
         resumeMs = player.position = 0;
         cover.reset();
+        artworkPath.clear();
+        updatePalette();
         ++artGeneration;
       } else if (current > i)
         --current;

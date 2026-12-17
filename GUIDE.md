@@ -37,6 +37,8 @@ Choose Settings → Software updates → Check for updates. The check contacts G
 
 ## Appearance
 
-Open Settings to turn on **Dynamic color** for cover-inspired accents, window colors and playback backgrounds. Tracks without artwork use the original violet palette. **Vector** adds a live waveform to the seek bar. Click or drag anywhere along it as usual. Both options start off. Panel, tab and play-button motion follows the Windows animation preference.
+New profiles start with **Dynamic color** on. The background and accents fade between album colors. Tracks without artwork return to violet. Turn Dynamic color off in Settings to keep that palette. Color transitions and controls follow the Windows animation preference.
+
+Enable **Vector** in Settings to replace the seek bar with a live waveform. Click or drag anywhere along the wave to seek. Select **Vector reactivity** to cycle through Gentle, Balanced and Vivid. Balanced is the default. Changing playback volume leaves the motion unchanged.
 
 About Lilium displays the installed build. The hidden page features an English adaptation of Eduard Mörike’s [Elfenlied](https://de.wikisource.org/wiki/Elfenlied) and an AI-generated fan illustration of Nana from Lynn Okamoto’s *Elfen Lied*. Character rights belong to the respective rights holders.

@@ -100,9 +100,10 @@ struct Stream {
 };
 // This is the only copy into a WASAPI packet. No sample arithmetic on Pure
 // data.
+template <class Observe = std::nullptr_t>
 inline void packet(BYTE *out, const BYTE *ring, int capacity, int at,
                    int frames, int requested, int block, bool pure, int volume,
-                   acoustics::Live *fx = nullptr) {
+                   acoustics::Live *fx = nullptr, Observe observe = nullptr) {
   int first = std::min(frames, capacity - at);
   memcpy(out, ring + at * block, first * block);
   memcpy(out + first * block, ring, (frames - first) * block);
@@ -113,6 +114,8 @@ inline void packet(BYTE *out, const BYTE *ring, int capacity, int at,
     float *pcm = reinterpret_cast<float *>(out);
     if (fx)
       fx->process(pcm, frames);
+    if constexpr (!std::is_same_v<Observe, std::nullptr_t>)
+      observe();
     for (int i = 0; i < frames * 2; i++) {
       float v = pcm[i] * g;
       pcm[i] = std::isfinite(v) ? std::clamp(v, -1.f, 1.f) : 0;

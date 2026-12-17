@@ -216,7 +216,8 @@ struct Player {
     if (!visualize.load(memory_order_relaxed) || !n)
       return;
     for (int k = 0; k < 48; k++) {
-      float peak = 0;
+      float sum = 0;
+      int count = 0;
       for (int i = k * n / 48; i < (k + 1) * n / 48; i += 2) {
         for (int c = 0; c < block; c += bits / 8) {
           float sample;
@@ -227,10 +228,14 @@ struct Player {
             sample = word / 2147483648.f;
           } else
             memcpy(&sample, p, 4);
-          peak = max(peak, abs(sample));
+          if (isfinite(sample)) {
+            sum += sample * sample;
+            ++count;
+          }
         }
       }
-      envelope[k].store(min(peak, 1.f), memory_order_relaxed);
+      envelope[k].store(min(sqrtf(sum / max(1, count)), 1.f),
+                        memory_order_relaxed);
     }
   }
 #ifdef LILIUM_PACKET_TEST
@@ -492,8 +497,10 @@ struct Player {
               check(render->GetBuffer(requested, &out));
               endpoint::packet(out, ring.data(), cap, t % cap, n, requested,
                                block, pure, volume.load(),
-                               pure ? nullptr : &live);
-              observe(out, n, block, pure, bits);
+                               pure ? nullptr : &live,
+                               [&] { observe(out, n, block, false, bits); });
+              if (pure)
+                observe(out, n, block, true, bits);
 #ifdef LILIUM_PACKET_TEST
               // Verification build only. Reserve storage before starting the
               // stream.

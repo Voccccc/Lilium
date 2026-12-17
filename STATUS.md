@@ -2,6 +2,10 @@
 
 Windows x64 release configuration, local testing build. Distribution and hardware sign-off remain open. The numbered commits describe implemented work. See [benchmarks](BENCHMARKS.md) for individual measurements and [Acoustics](ACOUSTICS.md) for provenance and validation limits.
 
+## Alpha 3 local build
+
+Dynamic color defaults on for new profiles. Restore and seeking retain the current artwork. Vector replaces the seek bar and offers three sensitivity levels. Small labels use pixel-aligned ClearType rendering. See measurement 35 for frame rate and memory results.
+
 ## Audio
 
 * The playback worker requests MMCSS Audio scheduling and uses WASAPI events. Shared mode feeds stereo float and queries the system mix. Pure checks mono or stereo integer streams at their original rate and word length, tries standard and extensible descriptors, handles aligned buffers and rejects conversion. It bypasses volume, resampling, ReplayGain and all optional effects. Do not assume an endpoint is bit-perfect based on software configuration.

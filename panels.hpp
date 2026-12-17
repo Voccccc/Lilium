@@ -15,7 +15,7 @@ enum class View {
 };
 View panel = View::Library, soundParent = View::Library;
 int animating = -1;
-ULONGLONG switched = 0;
+double switched = 0;
 float dragFraction = -1;
 int dragKind = -1;
 RectF dragBounds;
@@ -194,6 +194,7 @@ W buildOptions() {
         L"Light appearance", L"Use a lighter library background",
         [] {
           light = !light;
+          updatePalette(false);
           InvalidateRect(searchBox, nullptr, TRUE);
           redraw();
         },
@@ -202,6 +203,7 @@ W buildOptions() {
         L"Dynamic color", L"Match the player to the album cover",
         [] {
           dynamicColor = !dynamicColor;
+          updatePalette();
           InvalidateRect(searchBox, nullptr, TRUE);
           redraw();
         },
@@ -214,6 +216,14 @@ W buildOptions() {
           redraw();
         },
         player.visualize.load());
+    if (player.visualize) {
+      constexpr const wchar_t *levels[] = {L"Gentle", L"Balanced", L"Vivid"};
+      row(L"Vector reactivity",
+          W(levels[reactivity]) + L"   ·   Click to change", [] {
+            reactivity = (reactivity + 1) % 3;
+            redraw();
+          });
+    }
     go(L"About Lilium", updates::current, View::About);
     go(L"Software updates", W(L"Lilium ") + updates::current, View::Updates);
     return L"Settings";
@@ -384,8 +394,8 @@ void invokeOption(int index) {
     SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, &motion, 0);
     if (motion && entries[index].value >= 0) {
       animating = index;
-      switched = GetTickCount64();
-      SetTimer(win, 2, 16, nullptr);
+      switched = secondsNow() * 1000;
+      frames.start(2);
     }
     if (f)
       f();

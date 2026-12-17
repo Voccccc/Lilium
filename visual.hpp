@@ -1,14 +1,93 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// A single one-shot clock shares 60 Hz deadlines across active transitions.
+// Sleep indefinitely when there is nothing to animate.
+class FrameClock {
+  using Clock = chrono::steady_clock;
+  Clock::time_point next{};
+  HANDLE timer =
+      CreateWaitableTimerExW(nullptr, nullptr, 0x2, TIMER_ALL_ACCESS);
+  unsigned mask = 0;
+
+public:
+  FrameClock() {
+    if (!timer)
+      timer = CreateWaitableTimer(nullptr, FALSE, nullptr);
+  }
+  ~FrameClock() {
+    if (timer)
+      CloseHandle(timer);
+  }
+  void schedule() {
+    auto now = Clock::now();
+    constexpr auto step = chrono::nanoseconds(16666667);
+    next += step;
+    if (next <= now)
+      next += step * ((now - next) / step + 1);
+    LARGE_INTEGER due{};
+    due.QuadPart = -max<long long>(
+        1,
+        chrono::duration_cast<chrono::nanoseconds>(next - now).count() / 100);
+    if (timer && !SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) {
+      CloseHandle(timer);
+      timer = nullptr;
+    }
+  }
+  void start(int id) {
+    if (!mask) {
+      next = Clock::now();
+      schedule();
+    }
+    mask |= 1u << id;
+  }
+  void stop(int id) {
+    mask &= ~(1u << id);
+    if (!mask && timer)
+      CancelWaitableTimer(timer);
+  }
+  void waitSample() {
+    if (timer)
+      WaitForSingleObject(timer, INFINITE);
+    else
+      Sleep(16);
+    schedule();
+  }
+  bool message(MSG &msg) {
+    for (;;) {
+      if (mask) {
+        auto result = MsgWaitForMultipleObjectsEx(
+            timer ? 1 : 0, &timer, timer ? INFINITE : 16, QS_ALLINPUT,
+            MWMO_INPUTAVAILABLE);
+        if (result == (timer ? WAIT_OBJECT_0 : WAIT_TIMEOUT)) {
+          schedule();
+          for (int id : {2, 4, 5, 6, 7})
+            if (mask & (1u << id))
+              SendMessage(win, WM_TIMER, id, 0);
+          UpdateWindow(win);
+        }
+        if (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE))
+          return msg.message != WM_QUIT;
+      } else
+        return GetMessage(&msg, nullptr, 0, 0) > 0;
+    }
+  }
+};
+FrameClock frames;
+int reactivity = 1;
+double secondsNow() {
+  return chrono::duration<double>(
+             chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
 bool motionAllowed();
 int captionPressed = 0, playIndex = -2;
 float playLift = 0, playGoal = 0;
 void animatePlay(bool hover) {
   if (motionAllowed()) {
     playGoal = hover ? 1 : 0;
-    SetTimer(win, 6, 16, nullptr);
+    frames.start(6);
   }
 }
-bool dynamicColor = false;
+bool dynamicColor = true;
 int logoClicks = 0, captionHot = -1;
 HFONT searchFont = nullptr;
 unique_ptr<Bitmap> portrait;
@@ -18,28 +97,28 @@ bool motionAllowed() {
   SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, &on, 0);
   return on;
 }
-ULONGLONG motionStart = 0;
+double motionStart = 0;
 float slide = 0, tabFrom = 0;
 void startMotion(float distance) {
   slide = distance;
   tabFrom = page;
   motionStart = 0;
   if (motionAllowed()) {
-    motionStart = GetTickCount64();
-    SetTimer(win, 4, 16, nullptr);
+    motionStart = secondsNow() * 1000;
+    frames.start(4);
   }
 }
 float easeRemaining() {
   if (!motionStart)
     return 0;
-  float x = max(0.f, 1 - (GetTickCount64() - motionStart) / 180.f);
+  float x = max(0.f, float(1 - (secondsNow() * 1000 - motionStart) / 180.f));
   return x * x * x;
 }
 void syncVector() {
   if (player.visualize && active && !player.paused && !IsIconic(win))
-    SetTimer(win, 5, 33, nullptr);
+    frames.start(5);
   else
-    KillTimer(win, 5);
+    frames.stop(5);
 }
 Color mixColor(Color a, Color b, float t) {
   auto blend = [&](int x, int y) { return BYTE(x + (y - x) * t); };
@@ -47,11 +126,11 @@ Color mixColor(Color a, Color b, float t) {
                blend(a.GetB(), b.GetB()));
 }
 bool themed() { return dynamicColor && cover; }
-Color surface() {
+Color targetSurface() {
   Color base = light ? Color(248, 246, 252) : Color(23, 20, 31);
   return themed() ? mixColor(base, tint, light ? .065f : .10f) : base;
 }
-Color highlight() {
+Color targetHighlight() {
   if (!themed())
     return light ? Color(108, 52, 171) : Color(204, 164, 255);
   int lo = min({tint.GetR(), tint.GetG(), tint.GetB()}),
@@ -63,33 +142,135 @@ Color highlight() {
   return mixColor(hue, light ? Color(0, 0, 0) : Color(255, 255, 255),
                   light ? .56f : .67f);
 }
-Color glowStart() {
+Color targetStart() {
   return themed() ? mixColor(Color(15, 12, 30), tint, .39f)
                   : Color(88, 43, 145);
 }
-Color glowEnd() {
+Color targetEnd() {
   return themed() ? mixColor(Color(10, 7, 21), tint, .13f) : Color(23, 14, 44);
 }
-void wave(Graphics &g, float start, float end, float y, float width) {
-  if (!player.visualize || !active || player.paused)
-    return;
-  static array<float, 48> smooth{};
-  array<PointF, 50> pts{};
-  pts[0] = {start, y};
-  pts[49] = {start + width, y};
-  for (int i = 0; i < 48; i++) {
-    float target =
-        sqrtf(min(1.f, 1.7f * player.envelope[i].load(memory_order_relaxed)));
-    smooth[i] += (target - smooth[i]) * (target > smooth[i] ? .49f : .19f);
-    pts[i + 1] = {start + width * (i + 1) / 49,
-                  y + (i % 2 ? 1 : -1) * smooth[i] * 8.4f};
+
+using Palette = array<Color, 4>;
+Palette targetPalette() {
+  return {targetSurface(), targetHighlight(), targetStart(), targetEnd()};
+}
+Palette displayed = targetPalette(), origin = displayed,
+        destination = displayed;
+double fadeStart = 0;
+void advancePalette(double now) {
+  float t = clamp(float((now - fadeStart) / .48), 0.f, 1.f);
+  float eased = t * t * (3 - 2 * t);
+  for (size_t i = 0; i < displayed.size(); ++i)
+    displayed[i] = mixColor(origin[i], destination[i], eased);
+  if (t >= 1)
+    frames.stop(7);
+}
+void updatePalette(bool animate = true) {
+  origin = displayed;
+  destination = targetPalette();
+  fadeStart = secondsNow();
+  if (animate &&
+      !equal(origin.begin(), origin.end(), destination.begin(),
+             [](Color a, Color b) { return a.GetValue() == b.GetValue(); }) &&
+      motionAllowed() && !IsIconic(win))
+    frames.start(7);
+  else {
+    displayed = destination;
+    frames.stop(7);
   }
-  Pen faint(Color(138, 255, 255, 255), 1.55f),
-      bright(Color(234, 255, 255, 255), 1.6f);
-  g.DrawCurve(&faint, pts.data(), 50, .48f);
+}
+Color surface() { return displayed[0]; }
+Color highlight() { return displayed[1]; }
+Color glowStart() { return displayed[2]; }
+Color glowEnd() { return displayed[3]; }
+// The curve is the control. Both partial and full paints share the same path.
+void rail(Graphics &g, float start, float end, float y, float width,
+          bool seek) {
+  SolidBrush dot(Color(255, 255, 255));
+  float thumb = y;
+  if (!seek || !player.visualize) {
+    Pen base(Color(80, 255, 255, 255), 2), played(Color(255, 255, 255), 2);
+    g.DrawLine(&base, start, y, start + width, y);
+    g.DrawLine(&played, start, y, end, y);
+  } else {
+    static array<float, 48> smooth{};
+    static double last = 0;
+    static float phase = 0;
+    const auto now = secondsNow();
+    float dt = clamp(float(now - last), 0.f, .05f);
+    last = now;
+    bool running = active && !player.paused;
+    float energy = 0;
+    for (int i = 0; i < 48; i++) {
+      float level = active ? player.envelope[i].load(memory_order_relaxed) : 0;
+      float response = reactivity == 0 ? .65f : reactivity == 1 ? 1.f : 1.6f;
+      float target = clamp(sqrtf(level) * response * 1.22f, 0.f, 1.f);
+      float speed = (target > smooth[i] ? 62.f : 16.f) * response;
+      if (!active)
+        smooth[i] = 0;
+      else if (running)
+        smooth[i] += (target - smooth[i]) * (-expm1f(-dt * speed));
+      energy += smooth[i];
+    }
+    if (running)
+      phase = fmodf(phase + dt * (3.f + energy * .29f), 12.5663706f);
+    array<PointF, 193> pts;
+    for (int i = 0; i <= 192; i++) {
+      float t = i / 192.f, idx = t * 47;
+      int k = min(46, int(idx));
+      float f = idx - k;
+      f = f * f * (3 - 2 * f);
+      float amp = smooth[k] + (smooth[k + 1] - smooth[k]) * f;
+      float shape = .77f * sinf(62.832f * t - phase) +
+                    .23f * sinf(106.81f * t + phase * 1.5f);
+      pts[i] = {start + t * width,
+                y + shape * min(1.f, min(t, 1 - t) * 25) * 9.f * amp};
+    }
+    float index = clamp((end - start) * 192 / width, 0.f, 192.f);
+    int i = min(191, int(index));
+    thumb = pts[i].Y + (pts[i + 1].Y - pts[i].Y) * (index - i);
+    Pen unplayed(Color(134, 255, 255, 255), 2),
+        played(Color(255, 255, 255), 2.3f);
+    auto state = g.Save();
+    g.SetClip(RectF(end, y - 12, start + width - end + 2, 24),
+              CombineModeIntersect);
+    g.DrawLines(&unplayed, pts.data(), int(pts.size()));
+    g.Restore(state);
+    state = g.Save();
+    g.SetClip(RectF(start - 2, y - 12, end - start + 2, 24),
+              CombineModeIntersect);
+    g.DrawLines(&played, pts.data(), int(pts.size()));
+    g.Restore(state);
+  }
+  g.FillEllipse(&dot, end - 4, thumb - 4, 8.f, 8.f);
+}
+// Snap once in physical pixels, even on fractional monitor scales.
+void drawLabel(Graphics &g, const W &str, float x, float y, float width,
+               float size, Color c, bool center = false, bool strong = false,
+               bool icon = false) {
+  if (str.empty() || width <= 0)
+    return;
+  PointF bounds[] = {{x, y}, {x + width, y + size}};
+  g.TransformPoints(CoordinateSpaceDevice, CoordinateSpaceWorld, bounds, 2);
   auto state = g.Save();
-  g.SetClip(RectF(start, y - 10, end - start, 20), CombineModeIntersect);
-  g.DrawCurve(&bright, pts.data(), 50, .48f);
+  g.ResetTransform();
+  g.SetPageUnit(UnitPixel);
+  float px = roundf(bounds[1].Y - bounds[0].Y);
+  g.SetTextRenderingHint(!icon && size <= 16 ? TextRenderingHintClearTypeGridFit
+                                             : TextRenderingHintAntiAlias);
+  Font font(icon ? L"Segoe MDL2 Assets" : L"Segoe UI", px,
+            strong ? FontStyleBold : FontStyleRegular, UnitPixel);
+  SolidBrush brush(c);
+  StringFormat fmt;
+  fmt.SetFormatFlags(StringFormatFlagsNoWrap);
+  fmt.SetTrimming(StringTrimmingEllipsisCharacter);
+  fmt.SetAlignment(center ? StringAlignmentCenter : StringAlignmentNear);
+  fmt.SetLineAlignment(StringAlignmentCenter);
+  float left = roundf(bounds[0].X);
+  g.DrawString(
+      str.c_str(), -1, &font,
+      RectF(left, roundf(bounds[0].Y) - px, roundf(bounds[1].X) - left, 2 * px),
+      &fmt, &brush);
   g.Restore(state);
 }
 void refreshFont() {
@@ -109,14 +290,9 @@ void caption(Graphics &g, float width) {
       ink(light ? Color(45, 39, 56) : Color(243, 238, 254));
   g.FillRectangle(&face, 0.f, 0.f, width, 36.f);
   lily(g, 21, 18, 18, highlight());
-  Font font(L"Segoe UI", 13, FontStyleRegular, UnitPixel);
-  StringFormat fmt;
-  fmt.SetFormatFlags(StringFormatFlagsNoWrap);
-  fmt.SetTrimming(StringTrimmingEllipsisCharacter);
-  fmt.SetLineAlignment(StringAlignmentCenter);
   W text = current < 0 ? L"Lilium" : L"Lilium   ·   " + now().title;
-  g.DrawString(text.c_str(), -1, &font, RectF(39, 0, width - 184, 36), &fmt,
-               &ink);
+  drawLabel(g, text, 39, 18, width - 184, 13,
+            light ? Color(45, 39, 56) : Color(243, 238, 254));
   Pen rule(Color(42, 154, 140, 184));
   g.DrawLine(&rule, 0.f, 35.5f, width, 35.5f);
   for (int i = 0; i < 3; i++) {

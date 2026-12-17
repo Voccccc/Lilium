@@ -47,6 +47,9 @@ void artLoop() {
       incoming = std::move(result);
       PostMessage(catalog.target, indexed + 1, job.id, 0);
     } catch (...) {
+      lock_guard guard(artMutex);
+      incoming.reset();
+      PostMessage(catalog.target, indexed + 1, job.id, 0);
     }
   }
   CoUninitialize();
@@ -75,7 +78,11 @@ void redraw() {
   if (win)
     InvalidateRect(win, nullptr, FALSE);
 }
-void artwork(Track song) {
+W artworkPath;
+void artwork(Track song, bool refresh = true) {
+  if (!refresh && artworkPath == song.path)
+    return;
+  artworkPath = song.path;
   cover.reset();
   if (searchBox)
     InvalidateRect(searchBox, nullptr, TRUE);
@@ -100,7 +107,7 @@ void play(int i, int ms = 0) {
   resumeMs = 0;
   notice.clear();
   auto song = now();
-  artwork(song);
+  artwork(song, false);
   SetWindowTextW(win, (song.title + L"   •   Lilium").c_str());
   desktop::update(song.title, song.artist, true);
   firstTrack = current;
@@ -214,7 +221,7 @@ void toggle() {
     desktop::update(now().title, now().artist, !player.paused);
     if (player.paused) {
       KillTimer(win, 1);
-      KillTimer(win, 5);
+      frames.stop(5);
     } else {
       SetTimer(win, 1, 200, nullptr);
       syncVector();
@@ -341,16 +348,7 @@ void paint(Graphics &g, float w, float h) {
   auto label = [&](W str, float a, float b, float width, float size, Color c,
                    bool center = false, bool strong = false,
                    bool icon = false) {
-    Font font(icon ? L"Segoe MDL2 Assets" : L"Segoe UI", size,
-              strong ? FontStyleBold : FontStyleRegular, UnitPixel);
-    SolidBrush brush(c);
-    StringFormat fmt;
-    fmt.SetFormatFlags(StringFormatFlagsNoWrap);
-    fmt.SetTrimming(StringTrimmingEllipsisCharacter);
-    fmt.SetAlignment(center ? StringAlignmentCenter : StringAlignmentNear);
-    fmt.SetLineAlignment(StringAlignmentCenter);
-    g.DrawString(str.c_str(), -1, &font, RectF(a, b - size, width, size * 2),
-                 &fmt, &brush);
+    drawLabel(g, str, a, b, width, size, c, center, strong, icon);
   };
   auto hit = [&](float a, float b, float width, float height,
                  function<void()> fn) {
@@ -646,9 +644,10 @@ void paint(Graphics &g, float w, float h) {
           rail.SetEndCap(LineCapRound);
           g.DrawLine(&rail, left - 61, mid, left - 41, mid);
           SolidBrush knob(o.value && !light ? bg : white);
-          float t = i == animating
-                        ? min(1.f, (GetTickCount64() - switched) / 135.f)
-                        : 1.f;
+          float t =
+              i == animating
+                  ? min(1.f, float((secondsNow() * 1000 - switched) / 135.f))
+                  : 1.f;
           t = t * t * (3 - 2 * t);
           g.FillEllipse(&knob, left - 69 + 20 * (o.value ? t : 1 - t), mid - 8,
                         16.f, 16.f);
@@ -807,14 +806,8 @@ void paint(Graphics &g, float w, float h) {
         left + 10, mid + 31, right - 20, 15, soft, true);
   auto bar = [&](float a, float y, float len, float value,
                  function<void(float)> fn) {
-    Pen base(Color(80, 255, 255, 255), 2), progress(white, 2);
-    g.DrawLine(&base, a, y, a + len, y);
     float end = a + len * clamp(value, 0.f, 1.f);
-    g.DrawLine(&progress, a, y, end, y);
-    if (y == h - 145)
-      wave(g, a, end, y, len);
-    SolidBrush dot(white);
-    g.FillEllipse(&dot, end - 4, y - 4, 8.f, 8.f);
+    rail(g, a, end, y, len, y == h - 145);
     hits.push_back({RectF(a, y - 10, len, 20), fn,
                     L"Seek " + stamp(player.position), ROLE_SYSTEM_SLIDER});
   };
@@ -909,25 +902,18 @@ void progress(Graphics &g, float w, float h) {
   g.SetTextRenderingHint(TextRenderingHintAntiAlias);
   LinearGradientBrush glow(PointF(left, 0), PointF(w, h), glowStart(),
                            glowEnd());
-  g.FillRectangle(&glow, left + 25, y - 9, right - 50, 18.f);
-  g.FillRectangle(&glow, left + 30, y + 9, 78.f, 23.f);
+  g.FillRectangle(&glow, left + 24, y - 14, right - 48, 46.f);
   int length = current < 0 ? 0 : queueList.records[current].duration;
   float start = left + 40,
         end =
             start +
             (right - 80) *
                 (length ? clamp(float(player.position) / length, 0.f, 1.f) : 0);
-  Pen track(Color(80, 255, 255, 255), 2), played(Color(255, 255, 255), 2);
-  g.DrawLine(&track, start, y, w - 40, y);
-  g.DrawLine(&played, start, y, end, y);
-  SolidBrush white(Color(255, 255, 255)), soft(Color(211, 198, 231));
-  wave(g, start, end, y, right - 80);
-  g.FillEllipse(&white, end - 4, y - 4, 8.f, 8.f);
-  Font font(L"Segoe UI", 12, FontStyleRegular, UnitPixel);
-  StringFormat fmt;
-  fmt.SetLineAlignment(StringAlignmentCenter);
-  g.DrawString(stamp(player.position).c_str(), -1, &font,
-               RectF(left + 39, y + 7, 64, 24), &fmt, &soft);
+  rail(g, start, end, y, right - 80, true);
+  drawLabel(g, stamp(player.position), left + 39, y + 19, 60, 12,
+            Color(211, 198, 231));
+  drawLabel(g, stamp(length), w - 84, y + 19, 55, 12, Color(211, 198, 231),
+            true);
 }
 unique_ptr<Bitmap> back;
 int locate(float a, float b) {
@@ -1058,6 +1044,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         tint = Color(r / total, g / total, b / total);
         InvalidateRect(searchBox, nullptr, TRUE);
       }
+      updatePalette();
       redraw();
     }
     return 0;
@@ -1152,7 +1139,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
           desktop::update(now().title, now().artist, false);
           {
             KillTimer(win, 1);
-            KillTimer(win, 5);
+            frames.stop(5);
           }
         }
       }
@@ -1256,7 +1243,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         active = false;
         {
           KillTimer(win, 1);
-          KillTimer(win, 5);
+          frames.stop(5);
         }
         notice = L"Output changed. Press play to resume Pure.";
         desktop::update(L"", L"", false);
@@ -1407,11 +1394,17 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       settings();
     return 0;
   case WM_TIMER:
+    if (wp == 7) {
+      advancePalette(secondsNow());
+      InvalidateRect(searchBox, nullptr, FALSE);
+      redraw();
+      return 0;
+    }
     if (wp == 6) {
       playLift += (playGoal - playLift) * .38f;
       if (abs(playLift - playGoal) < .025f) {
         playLift = playGoal;
-        KillTimer(win, 6);
+        frames.stop(6);
       }
       redraw();
       return 0;
@@ -1419,19 +1412,19 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (wp == 4) {
       if (!easeRemaining()) {
         motionStart = 0;
-        KillTimer(win, 4);
+        frames.stop(4);
       }
       redraw();
       return 0;
     }
     if (wp == 5) {
       if (!active || player.paused || !player.visualize || IsIconic(win)) {
-        KillTimer(win, 5);
+        frames.stop(5);
         return 0;
       }
       if (dragKind < 0) {
         RECT strip{LONG((w - clamp(w * .44f, 370.f, 600.f)) * dpi),
-                   r.bottom - LONG(155 * dpi), r.right,
+                   r.bottom - LONG(159 * dpi), r.right,
                    r.bottom - LONG(112 * dpi)};
         if (compact)
           strip.left = 0;
@@ -1440,9 +1433,9 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
     if (wp == 2) {
-      if (animating < 0 || GetTickCount64() - switched >= 135) {
+      if (animating < 0 || secondsNow() * 1000 - switched >= 135) {
         animating = -1;
-        KillTimer(win, 2);
+        frames.stop(2);
       }
       redraw();
       return 0;
@@ -1454,7 +1447,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       current = i;
       desktop::update(now().title, now().artist, true);
       redraw();
-      artwork(now());
+      artwork(now(), false);
       SetWindowText(win, (now().title + L"   •   Lilium").c_str());
     }
 
@@ -1462,7 +1455,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       active = false;
       {
         KillTimer(win, 1);
-        KillTimer(win, 5);
+        frames.stop(5);
       }
       notice = player.error;
       desktop::update(L"", L"", false);
@@ -1471,8 +1464,8 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (!active || dragKind >= 0 || panel == View::Path)
       redraw();
-    else {
-      RECT strip{0, r.bottom - LONG(155 * dpi), r.right,
+    else if (!player.visualize) {
+      RECT strip{0, r.bottom - LONG(159 * dpi), r.right,
                  r.bottom - LONG(112 * dpi)};
       InvalidateRect(win, &strip, FALSE);
     }
@@ -1489,7 +1482,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         Graphics g(back.get());
         g.TranslateTransform(0.f, float(captionPixels()));
         g.ScaleTransform(dpi, dpi);
-        if (!full && ps.rcPaint.top == r.bottom - LONG(155 * dpi) &&
+        if (!full && ps.rcPaint.top == r.bottom - LONG(159 * dpi) &&
             ps.rcPaint.bottom == r.bottom - LONG(112 * dpi))
           progress(g, w, h);
         else {
@@ -1583,8 +1576,40 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   if (W(args) == L"--bench")
     return benchmark(began);
   if (W(args) == L"--verify-controls") {
+
+    // Exercise a half-finished fade and a reversal without sleeping.
+    if (!dynamicColor)
+      return 67;
+    auto base = glowStart();
+    cover = make_unique<Bitmap>(1, 1);
+    destination = targetPalette();
+    advancePalette(fadeStart + .24);
+    auto half = glowStart();
+    if (half.GetValue() != mixColor(base, targetStart(), .5f).GetValue())
+      return 68;
+    cover.reset();
+    origin = displayed;
+    destination = targetPalette();
+    advancePalette(fadeStart);
+    if (glowStart().GetValue() != half.GetValue())
+      return 69;
+    advancePalette(fadeStart + .5);
+    if (glowStart().GetValue() != base.GetValue())
+      return 70;
     Player meter;
     meter.visualize = true;
+
+    array<float, 96> shared, muted{};
+    shared.fill(.25f);
+    endpoint::packet(reinterpret_cast<BYTE *>(muted.data()),
+                     reinterpret_cast<const BYTE *>(shared.data()), 48, 0, 48,
+                     48, 8, false, 0, nullptr, [&] {
+                       meter.observe(
+                           reinterpret_cast<const BYTE *>(muted.data()), 48, 8,
+                           false, 32);
+                     });
+    if (meter.envelope[0] != .25f || muted[0] != 0.f)
+      return 71;
     for (int bits : {16, 24, 32}) {
       array<BYTE, 384> pcm{};
       for (int i = 0; i < 96; i++)
@@ -1638,7 +1663,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       if (!incoming)
         return 46;
       SendMessage(win, indexed + 1, artGeneration, 0);
+      artworkPath = t.path;
+      auto originalCover = cover.get();
+      auto originalTint = tint.GetValue();
+      artwork(t, false);
+      if (cover.get() != originalCover || originalTint != tint.GetValue())
+        return 66;
       dynamicColor = true;
+      updatePalette(false);
       player.visualize = true;
       Media media;
       media.open(path);
@@ -1673,6 +1705,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       active = false;
       player.position = 0;
       dynamicColor = false;
+      updatePalette(false);
       Bitmap bmp(1040, 700);
       {
         Graphics g(&bmp);
@@ -1707,6 +1740,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       if (p == View::Settings)
         outputs = devices();
       light = p == View::Settings;
+      updatePalette(false);
       {
         Graphics g(&bmp);
         paint(g, 1040, 700);
@@ -1733,6 +1767,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     }
     logoClicks = 0;
     light = true;
+    updatePalette(false);
     Bitmap small(770, 550);
     for (auto p : {View::Sound, View::Equalizer}) {
       panel = p;
@@ -1745,6 +1780,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
         return 4;
     }
     light = false;
+    updatePalette(false);
     compact = true;
     panel = View::Library;
     Bitmap mini(390, 610);
@@ -1767,6 +1803,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     prefs.sql("CREATE TABLE IF NOT EXISTS covers(path TEXT PRIMARY KEY,image)");
     catalog.start(win, home / L"music.db");
     restore();
+    updatePalette(false);
     reload();
     artThread = thread(artLoop);
     if (current >= 0)
@@ -1931,7 +1968,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     PostMessage(win, WM_CLOSE, 0, 0);
   }
   MSG msg;
-  while (GetMessage(&msg, nullptr, 0, 0) > 0) {
+  while (frames.message(msg)) {
     if (msg.hwnd == searchBox && msg.message == WM_KEYDOWN &&
         (msg.wParam == VK_TAB || msg.wParam == VK_RETURN ||
          msg.wParam == VK_ESCAPE))

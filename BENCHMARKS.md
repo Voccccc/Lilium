@@ -334,3 +334,9 @@
 Release x64 on the same local machine. The short muted six-second benchmark used 0.419% CPU at the original 200 ms paint cadence. With Vector enabled and a 33 ms paint interval it measured 0.353% CPU and a sampled playback peak of 21,996 KiB. Both recorded five transitions and zero starvation observations. These single offscreen runs cannot establish the incremental CPU cost or desktop performance. A separate hidden native idle run with 100,004 tracks measured 36,084 KiB at 1044 × 701 and 493 ms from process creation to first paint.
 
 With Vector enabled, the nonzero two-track Pure packet tests matched every frame at 16 and 24 bits at both 44.1 and 48 kHz. The default device rejected 32-bit formats. Physical output remains unmeasured.
+
+## 35 Alpha 3 motion and text
+
+The animation clock targets 60 Hz. A muted Release x64 run at 1040 × 700 measured 59.16 offscreen frames per second during the draw loop, including five track changes. The six-second playback run used 1.06% of eight logical CPUs with a sampled peak of 22,068 KiB and zero starvation observations. Desktop presentation rate and frame pacing on other displays remain unmeasured.
+
+The hidden native window with 100,004 tracks at 1044 × 701 used 36,364 KiB idle and took 560 ms from process creation to paint. Artwork previews rendered at 100%, 125%, 150% and 200%. Pure packets matched across two tracks at 16 and 24 bits at 44.1 and 48 kHz. The device rejected 32-bit playback at both rates.

@@ -74,6 +74,11 @@ inline int benchmark(ULONGLONG start, bool soak = false) {
       Graphics g(&display);
       paint(g, 1040, 700);
     }
+    FrameClock cadence;
+    int paints = 0;
+    double drawBegin = secondsNow();
+    if (player.visualize)
+      cadence.start(5);
     int last = 0;
     while (!player.finished &&
            GetTickCount64() - begin < (soak ? 68000 : 10000)) {
@@ -86,10 +91,17 @@ inline int benchmark(ULONGLONG start, bool soak = false) {
           progress(g, 1040, 700);
       }
       peak = max(peak, memoryKB());
-      Sleep(player.visualize ? 33 : 200);
+      ++paints;
+      if (player.visualize)
+        cadence.waitSample();
+      else
+        Sleep(200);
     }
+    double drawSeconds = secondsNow() - drawBegin;
     player.cancel();
     double seconds = (GetTickCount64() - begin) * .001;
+    if (player.visualize)
+      log << "Offscreen frames per second " << paints / drawSeconds << endl;
     int cores = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
     log << "Elapsed seconds " << seconds << "\nSampled playback peak KiB "
         << peak << "\nCPU % of " << cores << " logical CPUs "
