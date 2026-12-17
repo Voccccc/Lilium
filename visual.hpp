@@ -59,7 +59,7 @@ public:
             MWMO_INPUTAVAILABLE);
         if (result == (timer ? WAIT_OBJECT_0 : WAIT_TIMEOUT)) {
           schedule();
-          for (int id : {2, 4, 5, 6, 7})
+          for (int id : {2, 4, 5, 6, 7, 8})
             if (mask & (1u << id))
               SendMessage(win, WM_TIMER, id, 0);
           UpdateWindow(win);
@@ -91,7 +91,7 @@ bool dynamicColor = true;
 bool germanPoem = false;
 int logoClicks = 0, captionHot = -1;
 HFONT searchFont = nullptr;
-unique_ptr<Bitmap> portrait;
+
 int captionPixels() { return lroundf(36 * dpi); }
 bool motionAllowed() {
   BOOL on = FALSE;

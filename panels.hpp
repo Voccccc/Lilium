@@ -1,3 +1,4 @@
+#include "poem.hpp"
 // SPDX-License-Identifier: GPL-3.0-only
 #include "updates.hpp"
 enum class View {
@@ -87,6 +88,7 @@ void openPanel(View p) {
   if (p == View::Sound && panel != View::Equalizer && panel != View::Sound)
     soundParent = panel;
   if (p != panel) {
+    verse::finish();
     logoClicks = 0;
     startMotion(p != View::Library && p != View::About ? 8 : 0);
   }

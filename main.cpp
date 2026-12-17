@@ -430,15 +430,19 @@ void paint(Graphics &g, float w, float h) {
     g.TranslateTransform(0.f, slide * easeRemaining());
     auto title = buildOptions();
     icon(36, 38, L"\xE72B", 18, accent, backPanel);
-    label(title, 68, 38, left - 128, 24, ink, false, true);
+    double elapsed = verse::elapsed();
+    bool leaving =
+        panel == View::About && logoClicks >= 7 && elapsed < verse::fadeOut;
+    label(leaving ? L"About" : title, 68, 38, left - 128, 24, ink, false, true);
     icon(left - 35, 38, L"\xE711", 15, sub, [] { openPanel(View::Library); });
     if (panel == View::About) {
       float center = left / 2;
-      if (logoClicks < 7) {
+      if (logoClicks < 7 || leaving) {
         float y = h * .34f;
         lily(g, center, y, 98, accent);
         hit(center - 60, y - 60, 120, 120, [] {
-          ++logoClicks;
+          if (logoClicks < 7 && ++logoClicks == 7)
+            verse::begin();
           redraw();
         });
         hits.back().name = L"Lilium logo";
@@ -453,78 +457,19 @@ void paint(Graphics &g, float w, float h) {
         label(L"Free and open source   ·   GPL v3", 0, h - 44, left, 13, sub,
               true);
       } else {
-        if (!portrait) {
-          auto res = FindResource(nullptr, MAKEINTRESOURCE(201), RT_RCDATA);
-          auto bytes = (BYTE *)LockResource(LoadResource(nullptr, res));
-          ComPtr<IStream> stream;
-          stream.Attach(SHCreateMemStream(bytes, SizeofResource(nullptr, res)));
-          if (stream) {
-            Bitmap img(stream.Get());
-            if (img.GetLastStatus() == Ok) {
-              portrait = make_unique<Bitmap>(384, 576);
-              Graphics target(portrait.get());
-              target.SetInterpolationMode(InterpolationModeHighQualityBicubic);
-              target.DrawImage(&img, 0, 0, 384, 576);
-            }
-          }
+        auto lines = germanPoem ? verse::german : verse::english;
+        auto pageText = verse::layout(elapsed, germanPoem);
+        if (verse::started) {
+          verse::nextPaint =
+              elapsed < verse::reveal ? 0 : verse::started + pageText.next;
+          if (pageText.attribution >= 1)
+            verse::finish();
         }
-        // Eduard Moerike, Gedichte (1877), p. 65. Public domain.
-        // https://de.wikisource.org/wiki/Elfenlied
-        static constexpr const wchar_t *german[] = {
-            L"Bei Nacht im Dorf der Wächter rief:",
-            L"Elfe!",
-            L"Ein ganz kleines Elfchen im Walde schlief –",
-            L"Wohl um die Elfe! –",
-            L"Und meint’, es rief ihm aus dem Thal",
-            L"Bei seinem Namen die Nachtigall,",
-            L"Oder Silpelit hätt’ ihm gerufen.",
-            L"Reibt sich der Elf’ die Augen aus,",
-            L"Begibt sich vor sein Schneckenhaus,",
-            L"Und ist als wie ein trunken Mann,",
-            L"Sein Schläflein war nicht voll gethan,",
-            L"Und humpelt also tippe tapp",
-            L"Durch’s Haselholz in’s Thal hinab,",
-            L"Schlupft an der Mauer hin so dicht,",
-            L"Da sitzt der Glühwurm, Licht an Licht.",
-            L"„Was sind das helle Fensterlein?",
-            L"Da drin wird eine Hochzeit sein:",
-            L"Die Kleinen sitzen bei’m Mahle,",
-            L"Und treiben’s in dem Saale.",
-            L"Da guck’ ich wohl ein wenig ’nein!“",
-            L"– Pfui, stößt den Kopf an harten Stein!",
-            L"Elfe, gelt, du hast genug?",
-            L"Gukuk! Gukuk!"};
-        static constexpr const wchar_t *english[] = {
-            L"The watchman called through village night,",
-            L"“Eleven!”",
-            L"A little elf slept in the wood,",
-            L"At just eleven.",
-            L"He thought the nightingale below",
-            L"Had called him by his name, or so",
-            L"Had Silpelit, his friend.",
-            L"He rubbed his eyes and crept outside",
-            L"The snail shell where he slept.",
-            L"He swayed as though he’d drunk too much,",
-            L"His nap was scarcely done.",
-            L"Tip-tap he stumbled through the hazel,",
-            L"Down into the valley,",
-            L"And slipped along the garden wall",
-            L"Where glowworms shone, light upon light.",
-            L"“What little windows, all ablaze!",
-            L"They must be having a wedding!",
-            L"The little folk are feasting,",
-            L"And dancing in the hall.",
-            L"I’ll take a peep inside!”",
-            L"Thump! His head struck stone.",
-            L"Had enough, little elf?",
-            L"Cuckoo! Cuckoo!"};
-
-        static_assert(std::size(german) == std::size(english));
-        auto lines = germanPoem ? german : english;
         label(left < 455   ? L"Eduard Mörike"
               : germanPoem ? L"Eduard Mörike   ·   Original"
                            : L"Eduard Mörike   ·   English adaptation",
-              28, 82, left - 213, 13, accent);
+              28, 82, left - 213, 13,
+              mixColor(bg, accent, pageText.attribution));
         // Keep the touch targets larger than the visible language selector.
         auto pill = [&](float x, float width, float height, BYTE opacity) {
           Pen fill(Color(opacity, accent.GetR(), accent.GetG(), accent.GetB()),
@@ -548,24 +493,37 @@ void paint(Graphics &g, float w, float h) {
           hits.push_back({RectF(x, 65, 75, 34),
                           [de](float) {
                             germanPoem = de;
+                            verse::finish();
                             redraw();
                           },
                           name});
         }
         float step = min(25.f, (h - 125) / 22),
               size = min({17.f, step * .79f, left * .033f});
-        if (portrait) {
-          float width = min(left * .29f, (h - 121 - 15 * step) / 1.5f);
-          g.DrawImage(portrait.get(),
-                      RectF(left - width - 12, h - width * 1.5f - 6, width,
-                            width * 1.5f));
-        }
-        for (int i = 0; i < int(std::size(english)); i++) {
+        float width = min(left * .30f, (h - 117 - 14 * step) / 1.45f);
+        nana(g, left - width - 10, h - width * 1.45f - 5, width, bg, accent,
+             light);
+        if (verse::started)
+          hits.push_back({RectF(0, 100, left, h - 100),
+                          [](float) {
+                            verse::finish();
+                            redraw();
+                          },
+                          L"Show full poem"});
+        for (int i = 0; i < 23 && pageText.visible[i]; ++i) {
           float indent =
               germanPoem && (i == 1 || i == 3 || i == 22) ? 42.f : 0.f;
-          label(lines[i], 28 + indent, 111 + i * step, left - 33 - indent, size,
-                ink);
+          label(W(lines[i], pageText.visible[i]), 28 + indent, 111 + i * step,
+                left - 33 - indent, size, ink);
         }
+      }
+      if (verse::started && elapsed < verse::reveal) {
+        float a = leaving ? verse::ease(elapsed / verse::fadeOut)
+                          : 1 - verse::ease((elapsed - verse::fadeOut) /
+                                            (verse::reveal - verse::fadeOut));
+        SolidBrush veil(opacity(bg, BYTE(255 * a)));
+        g.FillRectangle(&veil, 60.f, 10.f, left - 120, 52.f);
+        g.FillRectangle(&veil, 0.f, 62.f, left, h - 62);
       }
     } else if (panel == View::Updates) {
       auto info = updates::copy();
@@ -1979,6 +1937,13 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       settings();
     return 0;
   case WM_TIMER:
+    if (wp == 8) {
+      if (IsIconic(win))
+        verse::finish();
+      else if (secondsNow() >= verse::nextPaint)
+        redraw();
+      return 0;
+    }
     if (wp == 7) {
       advancePalette(secondsNow());
       InvalidateRect(searchBox, nullptr, FALSE);
@@ -2239,6 +2204,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     advancePalette(fadeStart + .5);
     if (glowStart().GetValue() != base.GetValue())
       return 70;
+    for (bool de : {true, false}) {
+      auto first = verse::layout(verse::reveal, de),
+           last = verse::layout(60, de);
+      if (first.visible[0] != 1 || first.visible[1] || first.attribution ||
+          last.attribution != 1 || !last.visible[22])
+        return 90;
+    }
     Player meter;
     meter.visualize = true;
 
@@ -2660,8 +2632,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
         focusControl(int(logo - hits.begin()), true);
       }
       render();
-      if (!portrait || logoClicks != 7 || germanPoem)
+      if (logoClicks != 7 || germanPoem)
         return 52;
+      verse::finish();
+      render();
       for (bool de : {true, false}) {
         auto toggle = find_if(hits.begin(), hits.end(), [de](const Hit &h) {
           return h.name == (de ? L"German original" : L"English adaptation");
@@ -2796,7 +2770,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   fallback.reset();
   back.reset();
   DestroyIcon(appIcon);
-  portrait.reset();
+
   DeleteObject(searchFont);
   GdiplusShutdown(token);
   CoUninitialize();
