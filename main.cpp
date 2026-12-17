@@ -902,7 +902,11 @@ void progress(Graphics &g, float w, float h) {
   g.SetTextRenderingHint(TextRenderingHintAntiAlias);
   LinearGradientBrush glow(PointF(left, 0), PointF(w, h), glowStart(),
                            glowEnd());
-  g.FillRectangle(&glow, left + 24, y - 14, right - 48, 46.f);
+  // The enlarged play button starts at y + 24 between the two clocks.
+  // Clear only the waveform and the separate time labels.
+  g.FillRectangle(&glow, left + 24, y - 14, right - 48, 28.f);
+  g.FillRectangle(&glow, left + 35, y + 7, 68.f, 25.f);
+  g.FillRectangle(&glow, w - 88, y + 7, 63.f, 25.f);
   int length = current < 0 ? 0 : queueList.records[current].duration;
   float start = left + 40,
         end =
@@ -1651,6 +1655,41 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
         if (count < 130 || abs(sx / count - 100) > .8 ||
             abs(sy / count - 100) > .8)
           return 11;
+      }
+
+    // A progress-only paint must preserve the button, including the
+    // antialiased edge at maximum hover size in the narrow player.
+    compact = true;
+    for (float scale : {1.f, 1.25f, 1.5f, 1.75f, 2.f})
+      for (bool hover : {false, true}) {
+        playLift = hover ? 1.f : 0.f;
+        Bitmap image(int(368 * scale), int(600 * scale));
+        {
+          Graphics g(&image);
+          g.ScaleTransform(scale, scale);
+          transport(g, 184, 514, hover, hover);
+        }
+        auto topEdge = [&] {
+          vector<ARGB> pixels;
+          for (int y = int(478 * scale); y < int(490 * scale); ++y)
+            for (int x = int(148 * scale); x < int(220 * scale); ++x) {
+              Color pixel;
+              image.GetPixel(x, y, &pixel);
+              pixels.push_back(pixel.GetValue());
+            }
+          return pixels;
+        };
+        auto before = topEdge();
+        for (bool vectorOn : {false, true}) {
+          player.visualize = vectorOn;
+          {
+            Graphics g(&image);
+            g.ScaleTransform(scale, scale);
+            progress(g, 368, 600);
+          }
+          if (topEdge() != before)
+            return 75;
+        }
       }
     return 0;
   }
