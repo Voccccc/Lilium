@@ -124,24 +124,36 @@ void removeQueueEntries(const vector<unsigned char> &marked, bool combined) {
   saved.combined = combined;
   saved.cursor = successor;
   saved.track = current;
-  if (finishing)
+  // Map queue occurrences to the decoder's compressed list of successors.
+  int base = finishing ? successor : current + 1;
+  if (active && (combined || finishing || current < 0 || !marked[current])) {
+    vector<int> skip;
+    for (int i = base; i < int(marked.size()); ++i)
+      if (marked[i])
+        skip.push_back(i - firstTrack - 1);
+    if (!skip.empty() && skip.front() >= 0)
+      player.omit(std::move(skip));
+  }
+  if (finishing) {
+    int old = successor;
     successor -= std::count(marked.begin(), marked.begin() + successor, 1);
+    firstTrack += successor - old;
+  }
   if (combined && active && current >= 0 && marked[current]) {
     finishing = now();
     saved.retired = true;
     successor =
         current - std::count(marked.begin(), marked.begin() + current, 1);
-    player.finishAfter = player.advance.load();
+    firstTrack += successor - current - 1;
     current = -1;
   }
   saved.position = active ? player.position.load() : resumeMs;
   int next = -1;
-  bool changed = false;
+
   saved.retained.reserve(queueList.size() - count);
   for (int i = 0; i < int(queueList.size()); ++i) {
     if (marked[i]) {
-      if (i > current)
-        changed = true;
+
       continue;
     }
     if (i == current)
@@ -150,9 +162,7 @@ void removeQueueEntries(const vector<unsigned char> &marked, bool combined) {
   }
   saved.original = std::move(queueList);
   queueList = saved.original.subset(saved.retained);
-  if (combined && changed && active && !finishing)
-    player.finishAfter = player.advance.load();
-  reconcileQueue(next, changed && !combined);
+  reconcileQueue(next, false);
 }
 void removeMarked() {
   if (page != 3 || !picking.count)
@@ -168,13 +178,28 @@ void undoRemoval() {
     return;
   auto &saved = *lastRemoval;
   if (finishing) {
+    bool changed = queueList.size() - successor !=
+                   saved.original.size() -
+                       (saved.retired ? saved.track + 1 : saved.cursor);
     queueList = std::move(saved.original);
     if (saved.retired) {
       finishing.reset();
       current = saved.track;
       firstTrack = current - player.advance.load();
-    } else
+    } else {
+      firstTrack += saved.cursor - successor;
       successor = saved.cursor;
+    }
+    if (active && changed && player.ready) {
+      bool paused = player.paused;
+      play(current, player.position);
+      if (paused) {
+        player.pause(true);
+        KillTimer(win, 1);
+        syncVector();
+        desktop::update(now().title, now().artist, false);
+      }
+    }
     lastRemoval.reset();
     filterRows();
     return;

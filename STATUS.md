@@ -2,7 +2,11 @@
 
 Windows x64 release configuration, local testing build. Distribution and hardware sign-off remain open. The numbered commits describe implemented work. See [benchmarks](BENCHMARKS.md) for individual measurements and [Acoustics](ACOUSTICS.md) for provenance and validation limits.
 
-## Alpha 3 local build
+## Alpha 4
+
+Library removal offers an optional queue edit. The decoder replaces unsubmitted audio at a track boundary while the endpoint stays open for compatible formats. Playback text follows album colors with contrast checks during transitions.
+
+## Alpha 3
 
 Dynamic color defaults on for new profiles. Restore and seeking retain the current artwork. Vector replaces the seek bar and offers three sensitivity levels. Small labels use pixel-aligned ClearType rendering. See measurement 35 for frame rate and memory results.
 

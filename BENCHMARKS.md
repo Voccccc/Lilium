@@ -354,3 +354,16 @@ Removing four indexed tracks, reloading the catalog, undoing and checking all fo
 A muted Shared playback test removed the playing one-second file and the following entry after at least 200 ms. With Vector off and on, playback reached 1,000 ms with zero transitions into the retired sequence and advanced to the expected surviving path. Timing near the device buffer boundary and physical output remain unverified. The separate Pure packet check matched 16- and 24-bit PCM at 44.1 and 48 kHz. The endpoint rejected 32-bit PCM.
 
 Both playback text colors passed a 4.5 to 1 contrast threshold against both gradient endpoints at 49 samples per transition for five test tints. The 100,004-track hidden window used 36,240 KiB idle. Vector averaged 59.16 offscreen frames per second with zero starvation observations.
+
+## 42 Alpha 4 live queue edits
+
+Release x64, local default WASAPI endpoint. The queue packet test invoked the library removal confirmation with queue removal enabled during playback of four distinct stereo WAV probes. Cases removed the playing track alone, a partially prefetched upcoming track, or the playing track plus two fully prefetched tracks. Each case checked the surviving queue, the next displayed track, transition count, total frames and every submitted PCM sample. Probe amplitude was at most one source quantization step. Boundaries fell inside packets. Only zero padding after the last retained frame was allowed.
+
+| Mode | Source bit depths | Rates | Exact comparisons | Starvation observations |
+| --- | --- | --- | ---: | ---: |
+| Shared float, 100% volume, effects off | 16, 24, 32 | 44.1 and 48 kHz | 18 of 18 | 0 |
+| Pure integer | 16, 24 | 44.1 and 48 kHz | 12 of 12 | 0 |
+
+At 44.1 kHz the three cases submitted 66,472, 55,367 and 44,261 content frames. At 48 kHz they submitted 72,322, 60,242 and 48,161. The endpoint rejected 32-bit Pure at both rates. The separate muted CUE test retained 26,460 frames after two ranges were removed. Native idle working set was 36,236 KiB with 100,004 tracks.
+
+These measurements end immediately before WASAPI ReleaseBuffer. Shared output may be mixed or resampled by Windows. No physical output was captured. The probes edited at least 150 ms into the playing file with time left to decode a replacement. Edits after audio is submitted, slow storage and incompatible formats are outside these results.

@@ -4,11 +4,14 @@
 #include <algorithm>
 #include <atomic>
 #include <audioclient.h>
+#include <deque>
 #include <filesystem>
 #include <functional>
 #include <functiondiscoverykeys_devpkey.h>
 #include <memory>
 #include <mmdeviceapi.h>
+#include <mutex>
+#include <numeric>
 #include <string>
 #include <thread>
 #include <vector>
@@ -249,8 +252,19 @@ struct Player {
   vector<BYTE> ring;
   thread worker;
   atomic<int> advance = 0;
-  // UI can retire a prefetched sequence at a published track boundary.
-  atomic<int> finishAfter{-1};
+  // The UI and decoder exchange batches of indices in the current play order.
+  // The WASAPI thread never locks this mutex or touches the edit lists.
+  mutex editMutex;
+  vector<vector<int>> edits;
+  atomic<int> earliest{INT_MAX};
+  void omit(vector<int> indices) {
+    if (indices.empty())
+      return;
+    lock_guard guard(editMutex);
+    edits.push_back(std::move(indices));
+    earliest = min(earliest.load(), edits.back().front());
+    space.signal();
+  }
   W signal, error;
   vector<W> codecs;
   acoustics::Live live;
@@ -303,7 +317,8 @@ struct Player {
     for (auto &v : envelope)
       v = 0;
     advance = 0;
-    finishAfter = -1;
+    edits.clear();
+    earliest = INT_MAX;
     ready = false;
     signal.clear();
     codecs.clear();
@@ -367,13 +382,12 @@ struct Player {
         }
         signal += L"\nEvent buffer " + to_wstring(size) + L" frames" +
                   (stream.extended ? L" · WAVEFORMATEXTENSIBLE" : L"");
-        vector<uint64_t> boundaries(following.size() + queued +
-                                    cueMarks.size());
+        vector<atomic<uint64_t>> boundaries(following.size() + queued +
+                                            cueMarks.size());
         atomic<int> published = 0;
-        for (int mark : cueMarks) {
-          boundaries[published.load()] = uint64_t(mark - ms) * rate / 1000;
-          ++published;
-        }
+        atomic_bool reading = false;
+        atomic<uint64_t> ceiling = UINT64_MAX;
+
         live.start(rate, pure ? acoustics::Settings{} : fx);
         ready = true;
         W failure;
@@ -387,6 +401,66 @@ struct Player {
             if (!pure && fx.replay)
               config.replayDb = _wtof(m.tag("REPLAYGAIN_TRACK_GAIN").c_str());
             acoustics::Processor dsp(rate, config);
+            // A boundary index also identifies the file following it. Only
+            // the producer mutates this order. Unread PCM before the first
+            // affected boundary stays in the ring, including any partial
+            // packet.
+            vector<size_t> order(boundaries.size());
+            iota(order.begin(), order.end(), 0);
+            size_t index = 0;
+            struct Restart {};
+            deque<pair<size_t, acoustics::Processor>> history;
+            auto remember = [&] {
+              if (!pure && (fx.restore || fx.replay)) {
+                while (!history.empty() &&
+                       boundaries[history.front().first] < tail.load())
+                  history.pop_front();
+                history.emplace_back(index, dsp);
+              }
+            };
+            auto updateOrder = [&] {
+              bool rewound = false;
+              lock_guard guard(editMutex);
+              for (auto &batch : edits) {
+                if (batch.front() < int(order.size()) &&
+                    batch.front() < published.load()) {
+                  int cut = batch.front();
+                  auto frame = boundaries[cut].load();
+                  // Cap future reads before recycling bytes. A packet already
+                  // being submitted has priority. Only this thread ever waits.
+                  ceiling = frame;
+                  while (reading.load())
+                    this_thread::yield();
+                  if (tail.load() > frame) {
+                    // Audio already handed to the device cannot be withdrawn.
+                    ceiling = UINT64_MAX;
+                    continue;
+                  }
+                  done = false;
+                  published = cut;
+                  head = frame;
+                  ceiling = UINT64_MAX;
+                  index = cut;
+                  rewound = true;
+                  while (!history.empty() && history.back().first >= index) {
+                    dsp = history.back().second;
+                    history.pop_back();
+                  }
+                }
+                size_t dst = 0, skip = 0;
+                for (size_t k = 0; k < order.size(); ++k) {
+                  if (skip < batch.size() && int(k) == batch[skip]) {
+                    ++skip;
+                    continue;
+                  }
+                  order[dst++] = order[k];
+                }
+                order.resize(dst);
+              }
+              edits.clear();
+              earliest = INT_MAX;
+              return rewound;
+            };
             auto send = [&](BYTE *data, int count) {
               if (remaining <= 0)
                 throw 0;
@@ -395,6 +469,8 @@ struct Player {
               if (!pure)
                 dsp.process(reinterpret_cast<float *>(data), count);
               while (count && !stop) {
+                if (earliest.load() < published.load() && updateOrder())
+                  throw Restart{};
                 auto h = head.load();
                 int at = h % cap,
                     n = min({count, cap - at, int(cap - (h - tail.load()))});
@@ -409,40 +485,117 @@ struct Player {
                 dataReady.signal();
               }
             };
-            m.decode(pure, ms + offset, stop, send, rate);
-            for (size_t index = 0; index < following.size() + queued; index++) {
-              auto path = index < following.size()
-                              ? following[index]
-                              : pathAt(index - following.size());
-              if (stop)
-                break;
-              if (finishAfter >= 0 && int(index) >= finishAfter)
-                break;
-              error_code missing;
-              if (!fs::exists(path, missing))
-                break;
-              Media other;
-              other.open(path);
-              if (other.rate != m.rate ||
-                  (pure && (other.bits != m.bits || other.ch != m.ch ||
-                            av_get_packed_sample_fmt(other.c->sample_fmt) !=
-                                av_get_packed_sample_fmt(m.c->sample_fmt))) ||
-                  (!pure && fx.replay &&
-                   other.tag("REPLAYGAIN_TRACK_GAIN").empty() !=
-                       m.tag("REPLAYGAIN_TRACK_GAIN").empty()))
-                break;
-              if (!pure && fx.replay) {
-                config.replayDb =
-                    _wtof(other.tag("REPLAYGAIN_TRACK_GAIN").c_str());
-                dsp = acoustics::Processor(rate, config);
+            // A contiguous CUE normally decodes in one pass. Split at exact
+            // output-frame offsets, skipping removed ranges before the DSP.
+            // Only reopen when replacing samples already decoded ahead.
+            bool firstPass = true;
+            struct SegmentEnd {};
+            auto cuePass = [&] {
+              Media replacement;
+              bool first = firstPass;
+              firstPass = false;
+              size_t marker = first ? 0 : order[index];
+              int start = first ? ms : cueMarks[marker];
+              if (!first)
+                replacement.open(file);
+              auto at = [&](int stamp) {
+                return int64_t(stamp - ms) * rate / 1000;
+              };
+              int64_t pos = at(start);
+              bool keep = first;
+              auto split = [&](BYTE *data, int count) {
+                while (count && !stop) {
+                  if (pos >= at(limit))
+                    throw SegmentEnd{};
+                  while (marker < cueMarks.size() &&
+                         pos >= at(cueMarks[marker])) {
+                    if (earliest != INT_MAX && updateOrder())
+                      throw Restart{};
+                    if (index >= order.size())
+                      throw SegmentEnd{};
+                    keep = order[index] == marker++;
+                    if (keep) {
+                      remember();
+                      boundaries[index++] = head.load();
+                      ++published;
+                    }
+                  }
+                  int64_t end = marker < cueMarks.size() ? at(cueMarks[marker])
+                                                         : at(limit);
+                  int n = int(min<int64_t>(count, end - pos));
+                  if (keep)
+                    send(data, n);
+                  data += n * block;
+                  count -= n;
+                  pos += n;
+                }
+              };
+              try {
+                (first ? m : replacement)
+                    .decode(pure, offset + start, stop, split, rate);
+              } catch (SegmentEnd &) {
               }
-              codecs[published.load()] =
-                  wide(other.c->codec->name) + L"  ·  " +
-                  to_wstring(other.rate) + L" Hz  ·  " + to_wstring(other.ch) +
-                  L" ch " + wide(av_get_sample_fmt_name(other.c->sample_fmt));
-              boundaries[published.load()] = head.load();
-              ++published;
-              other.decode(pure, 0, stop, send, rate);
+            };
+            if (cueMarks.empty())
+              m.decode(pure, ms + offset, stop, send, rate);
+            else
+              remaining = INT64_MAX;
+            while (!stop) {
+              if (earliest != INT_MAX)
+                updateOrder();
+              try {
+                if (!cueMarks.empty()) {
+                  if (firstPass || index < order.size())
+                    cuePass();
+                } else
+                  while (index < order.size() && !stop) {
+                    if (earliest != INT_MAX)
+                      break;
+                    auto source = order[index];
+                    auto path = source < following.size()
+                                    ? following[source]
+                                    : pathAt(source - following.size());
+                    error_code missing;
+                    if (!fs::exists(path, missing))
+                      break;
+                    Media other;
+                    other.open(path);
+                    if (other.rate != m.rate ||
+                        (pure &&
+                         (other.bits != m.bits || other.ch != m.ch ||
+                          av_get_packed_sample_fmt(other.c->sample_fmt) !=
+                              av_get_packed_sample_fmt(m.c->sample_fmt))) ||
+                        (!pure && fx.replay &&
+                         other.tag("REPLAYGAIN_TRACK_GAIN").empty() !=
+                             m.tag("REPLAYGAIN_TRACK_GAIN").empty()))
+                      break;
+                    remember();
+                    if (!pure && fx.replay) {
+                      config.replayDb =
+                          _wtof(other.tag("REPLAYGAIN_TRACK_GAIN").c_str());
+                      dsp = acoustics::Processor(rate, config);
+                    }
+                    codecs[index] =
+                        wide(other.c->codec->name) + L"  ·  " +
+                        to_wstring(other.rate) + L" Hz  ·  " +
+                        to_wstring(other.ch) + L" ch " +
+                        wide(av_get_sample_fmt_name(other.c->sample_fmt));
+                    boundaries[index] = head.load();
+                    ++published;
+                    other.decode(pure, 0, stop, send, rate);
+                    ++index;
+                  }
+              } catch (Restart &) {
+                continue;
+              }
+              if (earliest != INT_MAX)
+                continue;
+              done = true;
+              dataReady.signal();
+              // An entire short queue can be buffered before the first edit.
+              while (!stop && earliest == INT_MAX)
+                WaitForSingleObject(space.h, INFINITE);
+              done = false;
             }
           } catch (int) {
           } catch (const wchar_t *msg) {
@@ -474,33 +627,30 @@ struct Player {
               if (status != WAIT_OBJECT_0 + 1)
                 throw L"Audio device stopped responding";
             }
+            reading = true;
             auto t = tail.load();
-            bool end = done.load();
-            int avail = int(head.load() - t);
-            int cutoff = finishAfter.load();
-            if (cutoff >= 0 && cutoff < published.load()) {
-              auto limit = boundaries[cutoff];
-              if (t + avail >= limit) {
-                avail = limit > t ? int(limit - t) : 0;
-                end = true;
-              }
-            }
+            auto limit = ceiling.load();
+            bool end = done.load() && limit == UINT64_MAX;
+            auto available = min(head.load(), limit);
+            int avail = available > t ? int(available - t) : 0;
             UINT32 pad = 0;
             if (!pure)
               check(a->GetCurrentPadding(&pad));
             auto played = pure ? previous : t >= pad ? t - pad : 0;
             previous = t;
             int track = advance.load();
-            while ((cutoff < 0 || track < cutoff) && track < published.load() &&
+            while (track < published.load() && boundaries[track] < limit &&
                    played >= boundaries[track])
               track++;
-            position = (track ? 0 : ms) +
-                       int((played - (track ? boundaries[track - 1] : 0)) *
-                           1000 / rate);
+            position =
+                (track ? 0 : ms) +
+                int((played - (track ? boundaries[track - 1].load() : 0)) *
+                    1000 / rate);
             advance = track;
             if (end && !avail && !pad && played == t)
               break;
             if (!running && !end && avail < int(size)) {
+              reading = false;
               WaitForMultipleObjects(2, initial, FALSE, INFINITE);
               continue;
             }
@@ -521,7 +671,7 @@ struct Player {
 #ifdef LILIUM_PACKET_TEST
               // Verification build only. Reserve storage before starting the
               // stream.
-              if (pure) {
+              {
                 size_t nbytes = size_t(requested) * block;
                 if (recorded + nbytes <= observed.size())
                   memcpy(observed.data() + recorded, out, nbytes);
@@ -532,17 +682,18 @@ struct Player {
               tail += n;
               space.signal();
             }
+            reading = false;
             if (!running) {
               check(a->Start());
               running = true;
             }
           }
+          reading = false;
+          stop = true;
+          space.signal();
           a->Stop();
-          if (finishAfter >= 0) {
-            stop = true;
-            space.signal();
-          }
         } catch (...) {
+          reading = false;
           stop = true;
           space.signal();
           producer.join();

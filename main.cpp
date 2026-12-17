@@ -119,12 +119,12 @@ void play(int i, int ms = 0) {
   artwork(song, false);
   SetWindowTextW(win, (song.title + L"   •   Lilium").c_str());
   desktop::update(song.title, song.artist, true);
-  firstTrack = current;
+  firstTrack = finishing ? successor - 1 : current;
   size_t following = 0;
   vector<int> marks;
   int length = song.segment ? song.duration : 0;
-  if (!finishing && !shuffleOn && repeatMode != 2) {
-    for (int j = current + 1; j < int(queueList.size()); j++) {
+  if (!shuffleOn && (repeatMode != 2 || finishing)) {
+    for (int j = firstTrack + 1; j < int(queueList.size()); j++) {
       auto &next = queueList.records[j];
       if (song.segment) {
         if (!next.segment || queueList.path(j) != song.path ||
@@ -141,7 +141,7 @@ void play(int i, int ms = 0) {
   }
   player.play(song.path, device, pure, ms, song.offset, length, {}, effects,
               std::move(marks), following,
-              queueList.paths(current + 1, following));
+              queueList.paths(firstTrack + 1, following));
   active = true;
   {
     SetTimer(win, 1, 200, nullptr);
@@ -2018,7 +2018,9 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (!active)
       return 0;
     if (int i = firstTrack + player.advance.load();
-        !finishing && current != i && i < int(queueList.size())) {
+        (finishing ? i >= successor : current != i) && i >= 0 &&
+        i < int(queueList.size())) {
+      finishing.reset();
       current = i;
       desktop::update(now().title, now().artist, true);
       redraw();
@@ -2104,6 +2106,9 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   return DefWindowProc(hwnd, msg, wp, lp);
 }
 #include "benchmark.hpp"
+#ifdef LILIUM_PACKET_TEST
+#include "queue_packet_test.hpp"
+#endif
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   if (W(args).starts_with(L"--check-version "))
     return W(args) == W(L"--check-version ") + updates::current ? 0 : 49;
@@ -2162,6 +2167,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   SendMessage(win, WM_SIZE, 0, 0);
   if (W(args) == L"--soak")
     return benchmark(began, true);
+#ifdef LILIUM_PACKET_TEST
+  if (W(args) != L"--edit-check")
+    return 1;
+  auto report = fopen("queue-packets.txt", "w");
+  if (!report)
+    return 2;
+  int result = editCheck(report);
+  fclose(report);
+  return result;
+#endif
   if (W(args) == L"--bench-vector") {
     player.visualize = true;
     return benchmark(began);

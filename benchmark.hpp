@@ -82,12 +82,10 @@ inline int benchmark(ULONGLONG start, bool soak = false) {
       confirmLibraryRemoval();
       if (!finishing || player.position < before || queueList.size() != 2)
         return 18;
-      while (!player.finished && secondsNow() < deadline)
+      while (!player.finished && !player.advance && secondsNow() < deadline)
         Sleep(10);
-      log << "Retired track ms " << player.position
-          << " prefetched transitions " << player.advance << endl;
-      if (!player.finished || !player.error.empty() || player.advance ||
-          player.position != 1000)
+      log << "Live removal, in-stream transitions " << player.advance << endl;
+      if (player.finished || player.advance != 1 || player.drops)
         return 19;
       SendMessage(win, WM_TIMER, 1, 0);
       if (!active || finishing || now().path != expected)

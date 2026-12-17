@@ -1,8 +1,10 @@
-# Lilium 0.2.0 Alpha 3
+# Lilium 0.2.0 Alpha 4
 
 A portable music player for Windows 10 and 11 on x64. Extract the entire Windows ZIP, open **Lilium.exe** and drop in a music folder. Start in Shared mode. **Lower your hardware volume before enabling Pure**, which bypasses the player volume and effects.
 
 ### What to try
+
+- Play an album, remove the playing track and the next one from the library, and enable **Also remove from queue**. The current track should finish and flow straight into the next compatible track. Your files remain on disk.
 
 - In Queue, select a mix of tracks, albums and artists. Remove them and try Undo. In Tracks, remove an entry from the library and verify its file stays on disk.
 
@@ -15,6 +17,8 @@ A portable music player for Windows 10 and 11 on x64. Extract the entire Windows
 - Inspect the signal path and switch between compatible output devices.
 
 ### Known limits
+
+Gapless edits require compatible stream formats and enough time to decode the replacement before the device needs it. Audio already submitted to Windows cannot be recalled.
 
 This unsigned alpha is for testing. Keep backups before enabling tag write-back. Physical digital output, clean-machine installation and live MusicBrainz matching still need verification. The updater checks stable releases only. Get future alpha builds manually.
 

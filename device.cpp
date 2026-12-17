@@ -55,6 +55,16 @@ int wmain(int argc, wchar_t **argv) {
   if (!p.error.empty() || p.advance != 3 || p.position != 250 ||
       p.tail != 44100)
     return 6;
+  p.play(L"test.wav", L"", false, 0, 0, 1000, {}, {}, {400, 600, 800});
+  for (int i = 0; i < 200 && !p.done && !p.finished; ++i)
+    Sleep(2);
+  p.omit({0, 2});
+  for (int i = 0; i < 300 && !p.finished; ++i)
+    Sleep(10);
+  p.cancel();
+  if (!p.error.empty() || p.advance != 1 || p.tail != 26460 ||
+      p.position != 200 || p.drops)
+    return 8;
   p.play(L"test.wav", L"", false, 0, 0, 0,
          {L"test.aiff", L"test.flac", L"test.m4a"});
   for (int i = 0; i < 600 && !p.finished; i++)

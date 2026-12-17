@@ -51,3 +51,9 @@ add_test(NAME verify_pcm COMMAND verify_pcm)
 add_executable(update_test update_test.cpp)
 target_link_libraries(update_test PRIVATE bcrypt winhttp indexdb)
 add_test(NAME updates COMMAND update_test)
+
+# Opt-in physical endpoint probes. Never compile the capture buffer into Lilium.
+add_executable(queue_packet_test WIN32 EXCLUDE_FROM_ALL main.cpp windows_session.cpp dialogs.rc)
+target_compile_definitions(queue_packet_test PRIVATE TAGLIB_STATIC LILIUM_PACKET_TEST)
+target_include_directories(queue_packet_test PRIVATE deps/tag/include deps/tag/include/taglib)
+target_link_libraries(queue_packet_test PRIVATE $<TARGET_PROPERTY:Lilium,LINK_LIBRARIES>)
