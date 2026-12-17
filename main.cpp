@@ -931,20 +931,20 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
   case WM_NCACTIVATE:
     return DefWindowProc(hwnd, msg, wp, -1);
-  case WM_NCCALCSIZE:
-    if (wp) {
-      auto area = reinterpret_cast<RECT *>(lp);
-      auto top = area->top;
-      DefWindowProc(hwnd, msg, wp, lp);
-      area->top = top + (IsZoomed(hwnd)
-                             ? GetSystemMetricsForDpi(SM_CYSIZEFRAME,
-                                                      GetDpiForWindow(hwnd)) +
-                                   GetSystemMetricsForDpi(SM_CXPADDEDBORDER,
-                                                          GetDpiForWindow(hwnd))
-                             : 0);
-      return 0;
-    }
-    break;
+  case WM_NCCALCSIZE: {
+    // Both forms start with the proposed window RECT. Keep the native
+    // side and bottom resize borders, with our caption flush to the top.
+    auto area = reinterpret_cast<RECT *>(lp);
+    auto top = area->top;
+    DefWindowProc(hwnd, msg, wp, lp);
+    area->top = top + (IsZoomed(hwnd)
+                           ? GetSystemMetricsForDpi(SM_CYSIZEFRAME,
+                                                    GetDpiForWindow(hwnd)) +
+                                 GetSystemMetricsForDpi(SM_CXPADDEDBORDER,
+                                                        GetDpiForWindow(hwnd))
+                           : 0);
+    return 0;
+  }
   case WM_NCHITTEST: {
     POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
     ScreenToClient(hwnd, &pt);
@@ -1557,10 +1557,18 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   }
   wc.hIcon = appIcon;
   RegisterClass(&wc);
-  win = CreateWindow(wc.lpszClassName, L"Lilium",
-                     WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT,
-                     CW_USEDEFAULT, 1060 * dpi, 740 * dpi, nullptr, nullptr,
-                     inst, nullptr);
+  // An overlapped window can acquire WS_CAPTION implicitly. Windows
+  // then paints it on title changes even with a custom client rectangle.
+  constexpr DWORD style = WS_POPUP | WS_THICKFRAME | WS_SYSMENU |
+                          WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_CLIPCHILDREN;
+  // Popup windows do not support CW_USEDEFAULT placement.
+  RECT work{};
+  SystemParametersInfo(SPI_GETWORKAREA, 0, &work, 0);
+  int width = lroundf(1060 * dpi), height = lroundf(740 * dpi);
+  int x = work.left + max(0L, (work.right - work.left - width) / 2);
+  int y = work.top + max(0L, (work.bottom - work.top - height) / 2);
+  win = CreateWindow(wc.lpszClassName, L"Lilium", style, x, y, width, height,
+                     nullptr, nullptr, inst, nullptr);
   searchBox = CreateWindow(L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
                            0, 0, 0, 0, win, nullptr, inst, nullptr);
   refreshFont();
@@ -1853,6 +1861,31 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       auto render = [&] { paint(graphics, 1040, 700); };
       RECT client;
       GetClientRect(win, &client);
+      // Exercise the caption refresh paths without showing a test window.
+      for (auto title : {L"Track change", L"Lilium"}) {
+        SetWindowTextW(win, title);
+        SendMessage(win, WM_NCACTIVATE, FALSE, 0);
+        SendMessage(win, WM_NCACTIVATE, TRUE, 0);
+        SetWindowPos(win, nullptr, 0, 0, 0, 0,
+                     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE |
+                         SWP_NOACTIVATE | SWP_NOZORDER);
+        auto flags = GetWindowLongPtr(win, GWL_STYLE);
+        constexpr DWORD controls =
+            WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+        if ((flags & WS_CAPTION) || (flags & controls) != controls)
+          return 72;
+        RECT outer;
+        GetWindowRect(win, &outer);
+        POINT origin{};
+        ClientToScreen(win, &origin);
+        if (origin.y != outer.top)
+          return 73;
+        RECT simple = outer;
+        SendMessage(win, WM_NCCALCSIZE, FALSE,
+                    reinterpret_cast<LPARAM>(&simple));
+        if (simple.top != outer.top)
+          return 74;
+      }
       auto titleHit = [&](int px) {
         POINT pos{px, captionPixels() / 2};
         ClientToScreen(win, &pos);
