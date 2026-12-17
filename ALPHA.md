@@ -1,8 +1,11 @@
-# Lilium 0.2.0 Alpha 5
+# Lilium 0.2.0 Alpha 6
 
 A portable music player for Windows 10 and 11 on x64. Extract the entire Windows ZIP, open **Lilium.exe** and drop in a music folder. Start in Shared mode. **Lower your hardware volume before enabling Pure**, which bypasses the player volume and effects.
 
 ### What to try
+
+- Change the queue, volume and Acoustics settings. Close and reopen Lilium to confirm they return together.
+- There’s a quiet surprise in About Lilium. Try the logo seven times.
 
 - Switch between albums with Dynamic Color enabled. Check the play button, shuffle and repeat indicators, Acoustics wave and equalizer in light and dark appearance.
 

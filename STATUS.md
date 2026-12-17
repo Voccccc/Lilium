@@ -2,7 +2,7 @@
 
 Windows x64 release configuration, local testing build. Distribution and hardware sign-off remain open. The numbered commits describe implemented work. See [benchmarks](BENCHMARKS.md) for individual measurements and [Acoustics](ACOUSTICS.md) for provenance and validation limits.
 
-## Local preview after Alpha 5
+## Alpha 6
 
 The seven-click About scene reveals a vector portrait and bilingual verse. Click the verse to finish immediately. Session saves now replace settings and queue together. If saving fails on close, retry, keep the app open or close with the previous saved session.
 
@@ -41,7 +41,7 @@ The separate 60-second FLAC run measured 0.094% CPU and a sampled playback peak 
 
 ## Distribution checklist
 
-The portable Windows ZIP is unsigned. FFmpeg is built locally from the pinned upstream source with external library autodetection and networking disabled. The library archive contains that source, TagLib, SQLite and build scripts. The ZIP contains replaceable codec DLLs and license notices. Before a stable release, review the source and notice bundle, resolve codec and bandwidth-extension patent questions, sign the release, test on a clean Windows machine and verify the physical signal path. The GPL-3.0-only source is public on [GitHub](https://github.com/Voccccc/Lilium). Alpha 5 is an unsigned test build. No Sony equivalence is claimed.
+The portable Windows ZIP is unsigned. FFmpeg is built locally from the pinned upstream source with external library autodetection and networking disabled. The library archive contains that source, TagLib, SQLite and build scripts. The ZIP contains replaceable codec DLLs and license notices. Before a stable release, review the source and notice bundle, resolve codec and bandwidth-extension patent questions, sign the release, test on a clean Windows machine and verify the physical signal path. The GPL-3.0-only source is public on [GitHub](https://github.com/Voccccc/Lilium). Alpha 6 is an unsigned test build. No Sony equivalence is claimed.
 
 ## Updates
 
