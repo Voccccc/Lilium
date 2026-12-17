@@ -416,41 +416,104 @@ void paint(Graphics &g, float w, float h) {
             }
           }
         }
-        const wchar_t *lines[] = {L"The watchman called through village night,",
-                                  L"“Eleven!”",
-                                  L"A little elf slept in the wood,",
-                                  L"At just eleven.",
-                                  L"He thought the nightingale below",
-                                  L"Had called him by his name, or so",
-                                  L"Had Silpelit, his friend.",
-                                  L"He rubbed his eyes and crept outside",
-                                  L"The snail shell where he slept.",
-                                  L"He swayed as though he’d drunk too much,",
-                                  L"His nap was scarcely done.",
-                                  L"Tip-tap he stumbled through the hazel,",
-                                  L"Down into the valley,",
-                                  L"And slipped along the garden wall",
-                                  L"Where glowworms shone, light upon light.",
-                                  L"“What little windows, all ablaze!",
-                                  L"They must be having a wedding!",
-                                  L"The little folk are feasting,",
-                                  L"And dancing in the hall.",
-                                  L"I’ll take a peep inside!”",
-                                  L"Thump! His head struck stone.",
-                                  L"Had enough, little elf?",
-                                  L"Cuckoo! Cuckoo!"};
-        label(L"Eduard Mörike   ·   English adaptation", 28, 82, left - 48, 13,
-              accent);
+        // Eduard Moerike, Gedichte (1877), p. 65. Public domain.
+        // https://de.wikisource.org/wiki/Elfenlied
+        static constexpr const wchar_t *german[] = {
+            L"Bei Nacht im Dorf der Wächter rief:",
+            L"Elfe!",
+            L"Ein ganz kleines Elfchen im Walde schlief –",
+            L"Wohl um die Elfe! –",
+            L"Und meint’, es rief ihm aus dem Thal",
+            L"Bei seinem Namen die Nachtigall,",
+            L"Oder Silpelit hätt’ ihm gerufen.",
+            L"Reibt sich der Elf’ die Augen aus,",
+            L"Begibt sich vor sein Schneckenhaus,",
+            L"Und ist als wie ein trunken Mann,",
+            L"Sein Schläflein war nicht voll gethan,",
+            L"Und humpelt also tippe tapp",
+            L"Durch’s Haselholz in’s Thal hinab,",
+            L"Schlupft an der Mauer hin so dicht,",
+            L"Da sitzt der Glühwurm, Licht an Licht.",
+            L"„Was sind das helle Fensterlein?",
+            L"Da drin wird eine Hochzeit sein:",
+            L"Die Kleinen sitzen bei’m Mahle,",
+            L"Und treiben’s in dem Saale.",
+            L"Da guck’ ich wohl ein wenig ’nein!“",
+            L"– Pfui, stößt den Kopf an harten Stein!",
+            L"Elfe, gelt, du hast genug?",
+            L"Gukuk! Gukuk!"};
+        static constexpr const wchar_t *english[] = {
+            L"The watchman called through village night,",
+            L"“Eleven!”",
+            L"A little elf slept in the wood,",
+            L"At just eleven.",
+            L"He thought the nightingale below",
+            L"Had called him by his name, or so",
+            L"Had Silpelit, his friend.",
+            L"He rubbed his eyes and crept outside",
+            L"The snail shell where he slept.",
+            L"He swayed as though he’d drunk too much,",
+            L"His nap was scarcely done.",
+            L"Tip-tap he stumbled through the hazel,",
+            L"Down into the valley,",
+            L"And slipped along the garden wall",
+            L"Where glowworms shone, light upon light.",
+            L"“What little windows, all ablaze!",
+            L"They must be having a wedding!",
+            L"The little folk are feasting,",
+            L"And dancing in the hall.",
+            L"I’ll take a peep inside!”",
+            L"Thump! His head struck stone.",
+            L"Had enough, little elf?",
+            L"Cuckoo! Cuckoo!"};
+
+        static_assert(std::size(german) == std::size(english));
+        auto lines = germanPoem ? german : english;
+        label(left < 455   ? L"Eduard Mörike"
+              : germanPoem ? L"Eduard Mörike   ·   Original"
+                           : L"Eduard Mörike   ·   English adaptation",
+              28, 82, left - 213, 13, accent);
+        // Keep the touch targets larger than the visible language selector.
+        auto pill = [&](float x, float width, float height, BYTE opacity) {
+          Pen fill(Color(opacity, accent.GetR(), accent.GetG(), accent.GetB()),
+                   height);
+          fill.SetStartCap(LineCapRound);
+          fill.SetEndCap(LineCapRound);
+          g.DrawLine(&fill, x + height / 2, 82.f, x + width - height / 2, 82.f);
+        };
+        float selector = left - 180;
+        pill(selector, 154, 28, 21);
+        for (bool de : {true, false}) {
+          float x = selector + 2 + (de ? 0 : 75);
+          bool selected = de == germanPoem;
+          if (selected || hot == int(hits.size()))
+            pill(x, 75, 24, selected ? 42 : 20);
+          label(de ? L"Deutsch" : L"English", x, 82, 75, 12,
+                selected ? accent : sub, true, selected);
+          W name = de ? L"German original" : L"English adaptation";
+          if (selected)
+            name += L", selected";
+          hits.push_back({RectF(x, 65, 75, 34),
+                          [de](float) {
+                            germanPoem = de;
+                            redraw();
+                          },
+                          name});
+        }
         float step = min(25.f, (h - 125) / 22),
               size = min({17.f, step * .79f, left * .033f});
         if (portrait) {
-          float width = min(left * .39f, (h - 121 - 15 * step) / 1.5f);
+          float width = min(left * .29f, (h - 121 - 15 * step) / 1.5f);
           g.DrawImage(portrait.get(),
                       RectF(left - width - 12, h - width * 1.5f - 6, width,
                             width * 1.5f));
         }
-        for (int i = 0; i < 23; i++)
-          label(lines[i], 28, 111 + i * step, left - 33, size, ink);
+        for (int i = 0; i < int(std::size(english)); i++) {
+          float indent =
+              germanPoem && (i == 1 || i == 3 || i == 22) ? 42.f : 0.f;
+          label(lines[i], 28 + indent, 111 + i * step, left - 33 - indent, size,
+                ink);
+        }
       }
     } else if (panel == View::Updates) {
       auto info = updates::copy();
@@ -1800,8 +1863,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
         return 2;
     }
     panel = View::About;
-    for (int clicks : {0, 7}) {
-      logoClicks = clicks;
+    for (int clicks : {0, 7, 8}) {
+      germanPoem = clicks == 8;
+      logoClicks = min(clicks, 7);
       Bitmap sample(1040, 736);
       {
         Graphics g(&sample);
@@ -1810,8 +1874,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
         g.ResetTransform();
         caption(g, 1040);
       }
-      sample.Save(clicks ? L"poem.png" : L"about.png", &png, nullptr);
+      sample.Save(germanPoem ? L"poem-de.png"
+                  : clicks   ? L"poem.png"
+                             : L"about.png",
+                  &png, nullptr);
     }
+    germanPoem = false;
     logoClicks = 0;
     light = true;
     updatePalette(false);
@@ -1945,8 +2013,19 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
         focusControl(int(logo - hits.begin()), true);
       }
       render();
-      if (!portrait || logoClicks != 7)
+      if (!portrait || logoClicks != 7 || germanPoem)
         return 52;
+      for (bool de : {true, false}) {
+        auto toggle = find_if(hits.begin(), hits.end(), [de](const Hit &h) {
+          return h.name == (de ? L"German original" : L"English adaptation");
+        });
+        if (toggle == hits.end())
+          return 76;
+        focusControl(int(toggle - hits.begin()), true);
+        render();
+        if (germanPoem != de || logoClicks != 7 || panel != View::About)
+          return 77;
+      }
       backPanel();
       if (panel != View::Settings || logoClicks)
         return 53;

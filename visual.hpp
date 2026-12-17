@@ -88,6 +88,7 @@ void animatePlay(bool hover) {
   }
 }
 bool dynamicColor = true;
+bool germanPoem = false;
 int logoClicks = 0, captionHot = -1;
 HFONT searchFont = nullptr;
 unique_ptr<Bitmap> portrait;
