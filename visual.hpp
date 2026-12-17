@@ -131,15 +131,19 @@ Color targetSurface() {
   Color base = light ? Color(248, 246, 252) : Color(23, 20, 31);
   return themed() ? mixColor(base, tint, light ? .065f : .10f) : base;
 }
-Color targetHighlight() {
-  if (!themed())
-    return light ? Color(108, 52, 171) : Color(204, 164, 255);
+Color artworkHue() {
   int lo = min({tint.GetR(), tint.GetG(), tint.GetB()}),
       hi = max({tint.GetR(), tint.GetG(), tint.GetB()});
   auto channel = [&](int value) {
     return BYTE((value - lo) * 255 / max(hi - lo, 32));
   };
-  Color hue(channel(tint.GetR()), channel(tint.GetG()), channel(tint.GetB()));
+  return Color(channel(tint.GetR()), channel(tint.GetG()),
+               channel(tint.GetB()));
+}
+Color targetHighlight() {
+  if (!themed())
+    return light ? Color(108, 52, 171) : Color(204, 164, 255);
+  auto hue = artworkHue();
   return mixColor(hue, light ? Color(0, 0, 0) : Color(255, 255, 255),
                   light ? .56f : .67f);
 }
@@ -159,11 +163,31 @@ float luminance(Color c) {
   return .2126f * linear(c.GetR()) + .7152f * linear(c.GetG()) +
          .0722f * linear(c.GetB());
 }
-using Palette = array<Color, 6>;
+enum PaletteSlot {
+  Surface,
+  Accent,
+  GradientStart,
+  GradientEnd,
+  PlaybackText,
+  PlaybackDetail,
+  PlayFace,
+  PlayGlyph,
+  ModeActive,
+  ModeIdle,
+  PanelHover,
+  Ornament,
+  GridLine,
+  MutedSwitch,
+  PaletteSize
+};
+using Palette = array<Color, PaletteSize>;
+Color opacity(Color c, BYTE a) {
+  return Color(a, c.GetR(), c.GetG(), c.GetB());
+}
 // The brightest endpoint bounds the luminance of the entire RGB gradient.
 void ensureContrast(Palette &p) {
   float minimum = 4.5f * (max(luminance(p[2]), luminance(p[3])) + .05f) - .05f;
-  for (int i : {4, 5}) {
+  for (auto i : {PlaybackText, PlaybackDetail, ModeActive}) {
     Color c = p[i];
     for (int j = 1; j <= 32 && luminance(p[i]) < minimum; ++j)
       p[i] = mixColor(c, Color(255, 255, 255), j / 32.f);
@@ -171,11 +195,31 @@ void ensureContrast(Palette &p) {
 }
 Palette targetPalette() {
   Color white(255, 255, 255);
-  Palette p = {targetSurface(), targetHighlight(),   targetStart(), targetEnd(),
-               white,           Color(211, 198, 231)};
+  Palette p = {targetSurface(),
+               targetHighlight(),
+               targetStart(),
+               targetEnd(),
+               white,
+               Color(211, 198, 231),
+               Color(255, 250, 255),
+               Color(69, 34, 113),
+               white,
+               Color(150, 132, 172),
+               Color(182, 140, 254),
+               Color(169, 112, 240),
+               Color(161, 146, 192),
+               light ? Color(195, 189, 207) : Color(79, 72, 95)};
   if (themed()) {
     p[4] = mixColor(white, tint, .12f);
     p[5] = mixColor(white, tint, .34f);
+    // Playback sits on the dark gradient even in light appearance.
+    auto hue = artworkHue();
+    p[PlayFace] = mixColor(white, hue, .14f);
+    p[PlayGlyph] = mixColor(Color(15, 18, 22), hue, .27f);
+    p[ModeActive] = mixColor(white, hue, .39f);
+    p[ModeIdle] = mixColor(p[GradientEnd], p[ModeActive], .65f);
+    p[PanelHover] = p[Ornament] = p[GridLine] = p[Accent];
+    p[MutedSwitch] = mixColor(p[Surface], p[Accent], .30f);
   }
   ensureContrast(p);
   return p;
@@ -213,10 +257,11 @@ Color glowEnd() { return displayed[3]; }
 // The curve is the control. Both partial and full paints share the same path.
 void rail(Graphics &g, float start, float end, float y, float width,
           bool seek) {
-  SolidBrush dot(Color(255, 255, 255));
+  SolidBrush dot(displayed[PlaybackText]);
   float thumb = y;
   if (!seek || !player.visualize) {
-    Pen base(Color(80, 255, 255, 255), 2), played(Color(255, 255, 255), 2);
+    Pen base(opacity(displayed[PlaybackText], 80), 2),
+        played(displayed[PlaybackText], 2);
     g.DrawLine(&base, start, y, start + width, y);
     g.DrawLine(&played, start, y, end, y);
   } else {
@@ -256,8 +301,8 @@ void rail(Graphics &g, float start, float end, float y, float width,
     float index = clamp((end - start) * 192 / width, 0.f, 192.f);
     int i = min(191, int(index));
     thumb = pts[i].Y + (pts[i + 1].Y - pts[i].Y) * (index - i);
-    Pen unplayed(Color(134, 255, 255, 255), 2),
-        played(Color(255, 255, 255), 2.3f);
+    Pen unplayed(opacity(displayed[PlaybackText], 134), 2),
+        played(displayed[PlaybackText], 2.3f);
     auto state = g.Save();
     g.SetClip(RectF(end, y - 12, start + width - end + 2, 24),
               CombineModeIntersect);
@@ -320,12 +365,13 @@ void caption(Graphics &g, float width) {
   W text = !hasSong() ? L"Lilium" : L"Lilium   ·   " + now().title;
   drawLabel(g, text, 39, 18, width - 184, 13,
             light ? Color(45, 39, 56) : Color(243, 238, 254));
-  Pen rule(Color(42, 154, 140, 184));
+  Pen rule(opacity(displayed[GridLine], 42));
   g.DrawLine(&rule, 0.f, 35.5f, width, 35.5f);
   for (int i = 0; i < 3; i++) {
     float x = width - 23 - 46 * i;
     if (captionHot == i) {
-      SolidBrush hover(i ? Color(50, 168, 151, 198) : Color(191, 43, 69));
+      SolidBrush hover(i ? opacity(displayed[GridLine], 50)
+                         : Color(191, 43, 69));
       g.FillRectangle(&hover, x - 23, 0.f, 46.f, 36.f);
     }
     Pen p(!i && captionHot == 0 ? Color(255, 255, 255)

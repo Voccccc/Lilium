@@ -370,8 +370,8 @@ W details(const Track &t) {
          (t.album.empty() ? type : t.album);
 }
 void transport(Graphics &g, float x, float y, bool playing, bool hover) {
-  SolidBrush fill(Color(hover ? 255 : 235, 255, 250, 255)),
-      ink(Color(69, 34, 113));
+  SolidBrush fill(opacity(displayed[PlayFace], hover ? 255 : 235)),
+      ink(displayed[PlayGlyph]);
   float radius = 33 + playLift * 2;
   g.FillEllipse(&fill, x - radius, y - radius, 2 * radius, 2 * radius);
   if (playing) {
@@ -405,7 +405,8 @@ void paint(Graphics &g, float w, float h) {
                  function<void()> fn) {
     RectF rect(a, b, width, height);
     if (int(hits.size()) == hot) {
-      SolidBrush hover(Color(32, 182, 140, 254));
+      SolidBrush hover(opacity(
+          a >= left ? displayed[ModeActive] : displayed[PanelHover], 32));
       g.FillRectangle(&hover, rect);
     }
     hits.push_back({rect, [fn](float) { fn(); }});
@@ -570,13 +571,13 @@ void paint(Graphics &g, float w, float h) {
       auto info = updates::copy();
       float mid = left / 2, y = clamp(h * .31f, 155.f, 245.f);
       for (int i = 0; i < 22; i++) {
-        Pen wave(Color(55, 168, 112, 238), 1.f);
+        Pen wave(opacity(displayed[Ornament], 55), 1.f);
         g.DrawBezier(&wave, 22.f, y - 13 + i * 2, left * .38f, y + 120 - i * 6,
                      left * .6f, y - 105 + i * 7, left - 22, y + 15 - i * 2);
       }
       SolidBrush disk(bg);
       g.FillEllipse(&disk, mid - 58, y - 58, 116.f, 116.f);
-      Pen outline(Color(96, 164, 116, 223), 1.5f);
+      Pen outline(opacity(displayed[Ornament], 96), 1.5f);
       g.DrawEllipse(&outline, mid - 56, y - 56, 112.f, 112.f);
       lily(g, mid, y, 64, accent);
       label(info.title, 12, y + 101, left - 24, left < 450 ? 21 : 24, ink, true,
@@ -633,7 +634,7 @@ void paint(Graphics &g, float w, float h) {
         });
         hits.back().name = profileNames[k];
         if (currentPreset) {
-          SolidBrush activeBrush(Color(42, 171, 115, 237));
+          SolidBrush activeBrush(opacity(displayed[Ornament], 42));
           g.FillRectangle(&activeBrush, a, 133.f, cell, 38.f);
         }
         label(profileNames[k], a, 152, cell, 14, currentPreset ? accent : sub,
@@ -641,7 +642,8 @@ void paint(Graphics &g, float w, float h) {
       }
       float top = 225, bottom = h - 143, plotStart = margin + 29,
             step = (left - plotStart - margin) / 10;
-      Pen grid(Color(42, 160, 139, 200), 1), zero(Color(125, 170, 147, 210), 1);
+      Pen grid(opacity(displayed[GridLine], 42), 1),
+          zero(opacity(displayed[GridLine], 125), 1);
       for (int d = -12; d <= 12; d += 6) {
         float y = top + (bottom - top) * (12 - d) / 24;
         g.DrawLine(d ? &grid : &zero, plotStart, y, left - margin, y);
@@ -653,7 +655,7 @@ void paint(Graphics &g, float w, float h) {
         float center = plotStart + step * (k + .5f), v = effects.bands[k],
               y = top + (bottom - top) * (12 - v) / 24;
         Color tone = effects.graphic ? accent : sub;
-        Pen base(Color(75, 164, 145, 197), 3), level(tone, 3);
+        Pen base(opacity(displayed[GridLine], 75), 3), level(tone, 3);
         g.DrawLine(&base, center, top, center, bottom);
         g.DrawLine(&level, center, (top + bottom) / 2, center, y);
         W val = (v > 0 ? W(L"+") : W()) + to_wstring(int(v));
@@ -693,7 +695,7 @@ void paint(Graphics &g, float w, float h) {
       if (sound) {
         if (!shortPanel)
           for (int j = 0; j < 17; j++) {
-            Pen curve(Color(70, 169, 112, 240), 1.f);
+            Pen curve(opacity(displayed[Ornament], 70), 1.f);
             g.DrawBezier(&curve, 26.f, 104.f + j * .5f, left * .37f,
                          44.f + j * 5, left * .57f, 168.f - j * 6, left - 26,
                          89.f + j * 1.3f);
@@ -708,7 +710,7 @@ void paint(Graphics &g, float w, float h) {
                 sound || panel == View::Settings ? 54.f : 59.f, 80.f);
       panelVisible = max(1, int((h - start - 10) / rowHeight));
       panelTop = clamp(panelTop, 0, max(0, count - panelVisible));
-      Pen line(Color(35, 161, 146, 192));
+      Pen line(opacity(displayed[GridLine], 35));
       for (int j = 0; j < panelVisible && j + panelTop < count; ++j) {
         int i = j + panelTop;
         auto &o = entries[i];
@@ -737,7 +739,8 @@ void paint(Graphics &g, float w, float h) {
         label(o.detail, 30, mid + 13, room, 13, sub);
         if (slider) {
           float a = left * .55f, len = left - a - 37, f = normalized(id);
-          Pen base(Color(80, 153, 133, 192), 3.f), progress(accent, 3.f);
+          Pen base(opacity(displayed[GridLine], 80), 3.f),
+              progress(accent, 3.f);
           g.DrawLine(&base, a, mid, a + len, mid);
           g.DrawLine(&progress, a, mid, a + len * f, mid);
           SolidBrush dot(accent);
@@ -750,9 +753,7 @@ void paint(Graphics &g, float w, float h) {
                           },
                           o.name, ROLE_SYSTEM_SLIDER, id});
         } else if (o.value >= 0) {
-          Color c = o.value ? accent
-                    : light ? Color(195, 189, 207)
-                            : Color(79, 72, 95);
+          Color c = o.value ? accent : displayed[MutedSwitch];
           Pen rail(c, 22);
           rail.SetStartCap(LineCapRound);
           rail.SetEndCap(LineCapRound);
@@ -841,7 +842,7 @@ void paint(Graphics &g, float w, float h) {
                : descending ? L" ↓"
                             : L" ↑"),
           left - 112, 148, 96, 13, sub, true);
-    Pen line(Color(45, 161, 146, 192));
+    Pen line(opacity(displayed[GridLine], 45));
     g.DrawLine(&line, 26.f, 170.f, left - 26, 170.f);
     float rowTop = 181;
     if (page == 3 ? (queueList.size() || lastRemoval)
@@ -1100,29 +1101,38 @@ void paint(Graphics &g, float w, float h) {
     g.FillRectangle(&ink, center + (direction == 1 ? 5.f : -8.f), y - 9, 3.f,
                     18.f);
   }
-  icon(x - 144, y, L"\xE8B1", 18, shuffleOn ? white : Color(150, 132, 172), [] {
-    shuffleOn = !shuffleOn;
-    if (active)
-      play(current, player.position);
-    redraw();
-  });
+  icon(x - 144, y, L"\xE8B1", 18,
+       shuffleOn ? displayed[ModeActive] : displayed[ModeIdle], [] {
+         shuffleOn = !shuffleOn;
+         if (active)
+           play(current, player.position);
+         redraw();
+       });
   icon(x + 144, y, repeatMode == 2 ? L"\xE8ED" : L"\xE8EE", 18,
-       repeatMode ? white : Color(150, 132, 172), [] {
+       repeatMode ? displayed[ModeActive] : displayed[ModeIdle], [] {
          repeatMode = (repeatMode + 1) % 3;
          if (active)
            play(current, player.position);
          redraw();
        });
+  // Shape also distinguishes enabled modes on low-saturation artwork.
+  SolidBrush indicator(displayed[ModeActive]);
+  if (shuffleOn)
+    g.FillEllipse(&indicator, x - 146, y + 14, 4.f, 4.f);
+  if (repeatMode)
+    g.FillEllipse(&indicator, x + 142, y + 14, 4.f, 4.f);
   // Separate navigation from level adjustment with a divider and independent
   // targets.
   float split = left + right * .39f, base = h - 27;
-  Pen divider(Color(65, 234, 216, 255), 1);
+  Pen divider(opacity(displayed[PlaybackDetail], 65), 1);
   g.DrawLine(&divider, split, base - 14, split, base + 14);
   float nav = left + (split - left) / 2;
   hit(nav - 60, base - 18, 120, 36, [] { openPanel(View::Sound); });
   hits.back().name = L"Lilium Acoustics";
-  Color activeColor =
-      panel == View::Sound || panel == View::Equalizer ? displayed[5] : white;
+  Color activeColor = panel == View::Sound || panel == View::Equalizer ||
+                              panel == View::Parametric
+                          ? displayed[ModeActive]
+                          : white;
   for (int i = 0; i < 5; i++) {
     float half[] = {3, 6, 9, 5, 3};
     Pen level(activeColor, 1.8f);
@@ -2204,7 +2214,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       destination = targetPalette();
       for (int i = 0; i <= 48; i++) {
         advancePalette(fadeStart + i * .01);
-        for (int j : {4, 5})
+        if ((luminance(displayed[PlayFace]) + .05f) /
+                (luminance(displayed[PlayGlyph]) + .05f) <
+            4.5f)
+          return 87;
+        for (auto j : {PlaybackText, PlaybackDetail, ModeActive})
           for (int k : {2, 3})
             if ((luminance(displayed[j]) + .05f) /
                     (luminance(displayed[k]) + .05f) <
@@ -2212,6 +2226,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
               return 86;
       }
     }
+    if (displayed[Ornament].GetValue() != highlight().GetValue())
+      return 88;
     tint = previousTint;
     displayed[2] = half;
     cover.reset();
@@ -2364,6 +2380,26 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
                       nullptr) != Ok)
           return 56;
       }
+      panel = View::Sound;
+      shuffleOn = true;
+      repeatMode = 1;
+      for (bool bright : {false, true}) {
+        light = bright;
+        updatePalette(false);
+        Bitmap themedView(1040, 700);
+        {
+          Graphics g(&themedView);
+          paint(g, 1040, 700);
+        }
+        if (themedView.Save(bright ? L"acoustics-light.png"
+                                   : L"acoustics-dark.png",
+                            &pic, nullptr) != Ok)
+          return 89;
+      }
+      panel = View::Library;
+      shuffleOn = false;
+      repeatMode = 0;
+      light = false;
       active = false;
       player.position = 0;
       dynamicColor = false;
