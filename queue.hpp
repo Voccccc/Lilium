@@ -81,7 +81,8 @@ struct TrackSelection {
 struct RemovedQueue {
   TrackList original;
   vector<int> retained;
-  int track = -1, position = 0;
+  int track = -1, position = 0, cursor = 0;
+  bool combined = false, retired = false;
 };
 optional<RemovedQueue> lastRemoval;
 void filterRows(bool keepSelection = false);
@@ -104,7 +105,7 @@ void reconcileQueue(int next, bool futureChanged) {
   }
   firstTrack += next - current;
   current = next;
-  if (!active || !futureChanged)
+  if (!active || finishing || !futureChanged)
     return;
   bool paused = player.paused;
   play(current, player.position);
@@ -115,17 +116,30 @@ void reconcileQueue(int next, bool futureChanged) {
     desktop::update(now().title, now().artist, false);
   }
 }
-void removeMarked() {
-  if (page != 3 || !picking.count)
+void removeQueueEntries(const vector<unsigned char> &marked, bool combined) {
+  auto count = std::count(marked.begin(), marked.end(), 1);
+  if (!count)
     return;
   auto &saved = lastRemoval.emplace();
+  saved.combined = combined;
+  saved.cursor = successor;
   saved.track = current;
+  if (finishing)
+    successor -= std::count(marked.begin(), marked.begin() + successor, 1);
+  if (combined && active && current >= 0 && marked[current]) {
+    finishing = now();
+    saved.retired = true;
+    successor =
+        current - std::count(marked.begin(), marked.begin() + current, 1);
+    player.finishAfter = player.advance.load();
+    current = -1;
+  }
   saved.position = active ? player.position.load() : resumeMs;
   int next = -1;
   bool changed = false;
-  saved.retained.reserve(queueList.size() - picking.count);
+  saved.retained.reserve(queueList.size() - count);
   for (int i = 0; i < int(queueList.size()); ++i) {
-    if (picking.marked[i]) {
+    if (marked[i]) {
       if (i > current)
         changed = true;
       continue;
@@ -136,8 +150,15 @@ void removeMarked() {
   }
   saved.original = std::move(queueList);
   queueList = saved.original.subset(saved.retained);
+  if (combined && changed && active && !finishing)
+    player.finishAfter = player.advance.load();
+  reconcileQueue(next, changed && !combined);
+}
+void removeMarked() {
+  if (page != 3 || !picking.count)
+    return;
   int old = selected;
-  reconcileQueue(next, changed);
+  removeQueueEntries(picking.marked, false);
   filterRows();
   selected = min(old, max(0, int(rows.size()) - 1));
   scrollRow = max(0, selected - visible + 1);
@@ -146,6 +167,18 @@ void undoRemoval() {
   if (!lastRemoval)
     return;
   auto &saved = *lastRemoval;
+  if (finishing) {
+    queueList = std::move(saved.original);
+    if (saved.retired) {
+      finishing.reset();
+      current = saved.track;
+      firstTrack = current - player.advance.load();
+    } else
+      successor = saved.cursor;
+    lastRemoval.reset();
+    filterRows();
+    return;
+  }
   int restored = current < 0 ? saved.track : saved.retained[current];
   bool changed =
       int(queueList.size()) - current != int(saved.original.size()) - restored;

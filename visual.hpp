@@ -151,9 +151,34 @@ Color targetEnd() {
   return themed() ? mixColor(Color(10, 7, 21), tint, .13f) : Color(23, 14, 44);
 }
 
-using Palette = array<Color, 4>;
+float luminance(Color c) {
+  auto linear = [](float value) {
+    float t = value / 255.f;
+    return t <= .04045f ? t / 12.92f : powf((t + .055f) / 1.055f, 2.4f);
+  };
+  return .2126f * linear(c.GetR()) + .7152f * linear(c.GetG()) +
+         .0722f * linear(c.GetB());
+}
+using Palette = array<Color, 6>;
+// The brightest endpoint bounds the luminance of the entire RGB gradient.
+void ensureContrast(Palette &p) {
+  float minimum = 4.5f * (max(luminance(p[2]), luminance(p[3])) + .05f) - .05f;
+  for (int i : {4, 5}) {
+    Color c = p[i];
+    for (int j = 1; j <= 32 && luminance(p[i]) < minimum; ++j)
+      p[i] = mixColor(c, Color(255, 255, 255), j / 32.f);
+  }
+}
 Palette targetPalette() {
-  return {targetSurface(), targetHighlight(), targetStart(), targetEnd()};
+  Color white(255, 255, 255);
+  Palette p = {targetSurface(), targetHighlight(),   targetStart(), targetEnd(),
+               white,           Color(211, 198, 231)};
+  if (themed()) {
+    p[4] = mixColor(white, tint, .12f);
+    p[5] = mixColor(white, tint, .34f);
+  }
+  ensureContrast(p);
+  return p;
 }
 Palette displayed = targetPalette(), origin = displayed,
         destination = displayed;
@@ -163,6 +188,7 @@ void advancePalette(double now) {
   float eased = t * t * (3 - 2 * t);
   for (size_t i = 0; i < displayed.size(); ++i)
     displayed[i] = mixColor(origin[i], destination[i], eased);
+  ensureContrast(displayed);
   if (t >= 1)
     frames.stop(7);
 }
@@ -291,7 +317,7 @@ void caption(Graphics &g, float width) {
       ink(light ? Color(45, 39, 56) : Color(243, 238, 254));
   g.FillRectangle(&face, 0.f, 0.f, width, 36.f);
   lily(g, 21, 18, 18, highlight());
-  W text = current < 0 ? L"Lilium" : L"Lilium   ·   " + now().title;
+  W text = !hasSong() ? L"Lilium" : L"Lilium   ·   " + now().title;
   drawLabel(g, text, 39, 18, width - 184, 13,
             light ? Color(45, 39, 56) : Color(243, 238, 254));
   Pen rule(Color(42, 154, 140, 184));

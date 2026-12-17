@@ -348,3 +348,9 @@ Grouping 100,004 queued entries into 15,001 albums, selecting all, removing them
 ## 40 Library removal
 
 Removing four indexed tracks, reloading the catalog, undoing and checking all four files still existed took 3.29 ms with in-memory test databases. This does not measure a large disk-backed library edit. Queue grouping, select-all, removal and undo took 25.31 ms for 100,004 entries. The separate native idle test measured 36,176 KiB for 100,004 tracks. The muted playback run observed five transitions and zero starvation events.
+
+## 41 Library confirmation and playback colors
+
+A muted Shared playback test removed the playing one-second file and the following entry after at least 200 ms. With Vector off and on, playback reached 1,000 ms with zero transitions into the retired sequence and advanced to the expected surviving path. Timing near the device buffer boundary and physical output remain unverified. The separate Pure packet check matched 16- and 24-bit PCM at 44.1 and 48 kHz. The endpoint rejected 32-bit PCM.
+
+Both playback text colors passed a 4.5 to 1 contrast threshold against both gradient endpoints at 49 samples per transition for five test tints. The 100,004-track hidden window used 36,240 KiB idle. Vector averaged 59.16 offscreen frames per second with zero starvation observations.

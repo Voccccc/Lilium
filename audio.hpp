@@ -249,6 +249,8 @@ struct Player {
   vector<BYTE> ring;
   thread worker;
   atomic<int> advance = 0;
+  // UI can retire a prefetched sequence at a published track boundary.
+  atomic<int> finishAfter{-1};
   W signal, error;
   vector<W> codecs;
   acoustics::Live live;
@@ -301,6 +303,7 @@ struct Player {
     for (auto &v : envelope)
       v = 0;
     advance = 0;
+    finishAfter = -1;
     ready = false;
     signal.clear();
     codecs.clear();
@@ -413,6 +416,11 @@ struct Player {
                               : pathAt(index - following.size());
               if (stop)
                 break;
+              if (finishAfter >= 0 && int(index) >= finishAfter)
+                break;
+              error_code missing;
+              if (!fs::exists(path, missing))
+                break;
               Media other;
               other.open(path);
               if (other.rate != m.rate ||
@@ -469,13 +477,22 @@ struct Player {
             auto t = tail.load();
             bool end = done.load();
             int avail = int(head.load() - t);
+            int cutoff = finishAfter.load();
+            if (cutoff >= 0 && cutoff < published.load()) {
+              auto limit = boundaries[cutoff];
+              if (t + avail >= limit) {
+                avail = limit > t ? int(limit - t) : 0;
+                end = true;
+              }
+            }
             UINT32 pad = 0;
             if (!pure)
               check(a->GetCurrentPadding(&pad));
             auto played = pure ? previous : t >= pad ? t - pad : 0;
             previous = t;
             int track = advance.load();
-            while (track < published.load() && played >= boundaries[track])
+            while ((cutoff < 0 || track < cutoff) && track < published.load() &&
+                   played >= boundaries[track])
               track++;
             position = (track ? 0 : ms) +
                        int((played - (track ? boundaries[track - 1] : 0)) *
@@ -521,6 +538,10 @@ struct Player {
             }
           }
           a->Stop();
+          if (finishAfter >= 0) {
+            stop = true;
+            space.signal();
+          }
         } catch (...) {
           stop = true;
           space.signal();

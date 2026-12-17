@@ -193,7 +193,35 @@ void restoreMusic(bool all = false) {
                MB_ICONERROR);
   }
 }
+void dismissPrompt() {
+  prompt = {};
+  if (searchBox && !compact)
+    ShowWindow(searchBox, SW_SHOW);
+  SetFocus(win);
+  redraw();
+}
 void removeLibrarySelection() {
+  if (page == 3 || !picking.count || writing || prompt.open)
+    return;
+  unordered_set<W> paths;
+  for (size_t i = 0; i < library.size(); ++i)
+    if (picking.marked[i])
+      paths.insert(lower(library.path(i)));
+  prompt.queued.resize(queueList.size());
+  for (size_t i = 0; i < queueList.size(); ++i)
+    if (paths.contains(lower(queueList.path(i)))) {
+      prompt.queued[i] = 1;
+      ++prompt.matches;
+    }
+  prompt.open = true;
+  if (searchBox)
+    ShowWindow(searchBox, SW_HIDE);
+  SetFocus(win);
+  redraw();
+}
+void confirmLibraryRemoval() {
+  if (!prompt.open)
+    return;
   if (page == 3 || !picking.count || writing)
     return;
   int old = selected;
@@ -222,6 +250,12 @@ void removeLibrarySelection() {
                L"Lilium", MB_ICONERROR);
     return;
   }
+  if (lastRemoval)
+    lastRemoval->combined = false;
+  if (prompt.alsoQueue && prompt.matches &&
+      prompt.queued.size() == queueList.size())
+    removeQueueEntries(prompt.queued, true);
+  dismissPrompt();
   libraryUndo = true;
   excludedCount += picking.count;
   size_t keep = 0;
@@ -244,8 +278,12 @@ void removeSelection() {
 void undoSelection() {
   if (page == 3)
     undoRemoval();
-  else if (libraryUndo)
+  else if (libraryUndo) {
+    bool both = lastRemoval && lastRemoval->combined;
     restoreMusic();
+    if (both && !libraryUndo)
+      undoRemoval();
+  }
 }
 
 vector<W> written;

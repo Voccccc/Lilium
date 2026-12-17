@@ -49,6 +49,7 @@ inline int benchmark(ULONGLONG start, bool soak = false) {
     auto removalStart = secondsNow();
     picking.all(true);
     removeSelection();
+    confirmLibraryRemoval();
     reload();
     if (library.size() != 0 || queueList.size() != 4)
       return 14;
@@ -62,6 +63,45 @@ inline int benchmark(ULONGLONG start, bool soak = false) {
         << (secondsNow() - removalStart) * 1000 << endl;
     current = 0;
     player.volume = 0;
+    if (!soak) {
+      // Retire the current file and its prefetched neighbour mid-playback.
+      auto expected = queueList.path(2);
+      play(0);
+      auto deadline = secondsNow() + 6;
+      while (!player.finished && player.position < 200 &&
+             secondsNow() < deadline)
+        Sleep(10);
+      if (player.finished || player.position < 200)
+        return 17;
+      int before = player.position;
+      for (int i = 0; i < int(rows.size()); ++i)
+        if (rows[i] < 2)
+          picking.select(i);
+      removeSelection();
+      prompt.alsoQueue = true;
+      confirmLibraryRemoval();
+      if (!finishing || player.position < before || queueList.size() != 2)
+        return 18;
+      while (!player.finished && secondsNow() < deadline)
+        Sleep(10);
+      log << "Retired track ms " << player.position
+          << " prefetched transitions " << player.advance << endl;
+      if (!player.finished || !player.error.empty() || player.advance ||
+          player.position != 1000)
+        return 19;
+      SendMessage(win, WM_TIMER, 1, 0);
+      if (!active || finishing || now().path != expected)
+        return 20;
+      player.cancel();
+      active = false;
+      KillTimer(win, 1);
+      syncVector();
+      undoSelection();
+      if (current != 2 || queueList.size() != 4 || library.size() != 4)
+        return 21;
+      current = 0;
+      player.position = 0;
+    }
     effects.depth = true;
     effects.depthAmount = 7;
     effects.graphic = true;

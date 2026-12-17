@@ -4,11 +4,11 @@
 
 Extract the whole archive before launching Lilium.exe. Use Add music or drop files and folders. Watch a folder under Settings → Music library indexes subfolders and tracks changes. Double-click a song to start. Double-click an album or artist to open it. Click the count to reverse sorting. Use the header to return. Right-click a row to append it to the queue or change queue order. A new selection outside Queue starts a new queue.
 
-In **Tracks**, **Albums** or **Artists**, choose **Select**, mark the rows and click **Remove**. For one item, right-click it and choose **Remove from library**. Music files stay on disk and queued songs keep playing. Watched folders remember removed paths. Use **Undo** to bring back the last batch, add an individual file again, or open **Settings → Music library → Restore removed music** to restore all indexed tracks.
+In **Tracks**, **Albums** or **Artists**, choose **Select**, mark the rows and click **Remove**. For one item, right-click it and choose **Remove from library**. The confirmation leaves **Also remove from queue** unchecked by default. Check it to remove every matching queue entry, including duplicates. If a matching track is playing, it finishes before playback advances to the next remaining track. A paused track waits for you to resume. Music files stay on disk. Watched folders remember removed paths. Use **Undo** to bring back the last batch, add an individual file again, or open **Settings → Music library → Restore removed music** to restore all indexed tracks.
 
 In **Queue**, click the × beside a song to remove that occurrence. Choose **Select** for individual tracks, or **By album** or **By artist** for groups. Switch between them to fine-tune your selection. A dash means only some tracks in a group are selected. Album groups use the album title, just like the library. Search first to limit selections to matching tracks. Changing the search clears your selection.
 
-Check the track count and choose **Remove**. Your files and library stay untouched. Removing the playing track stops playback. **Undo** restores the last removal in its original order until another queue edit, a library refresh or closing Lilium. Press Play to resume a restored track.
+Check the track count and choose **Remove**. Your files and library stay untouched. Removing the playing track directly from Queue stops playback. Automatic playback skips missing files. **Undo** restores the last removal in its original order until another queue edit, a library refresh or closing Lilium. Press Play to resume a restored track.
 
 The gear menu includes appearance, output devices, signal path, library edits, online artwork, saved searches and Lilium Acoustics. Shared mode uses Windows mixing. Pure takes exclusive control at source level. **Reduce hardware volume first.** Pure ignores the player's volume. Unsupported formats fail. Check the signal path for details.
 
@@ -46,7 +46,7 @@ Choose Settings → Software updates → Check for updates. The check contacts G
 
 ## Appearance
 
-New profiles start with **Dynamic color** on. The background and accents fade between album colors. Tracks without artwork return to violet. Turn Dynamic color off in Settings to keep that palette. Color transitions and controls follow the Windows animation preference.
+New profiles start with **Dynamic color** on. The background, playback text and accents fade between album colors. Text brightness adjusts throughout the transition for legibility. Tracks without artwork return to violet. Turn Dynamic color off in Settings to keep that palette. Color transitions and controls follow the Windows animation preference.
 
 Enable **Vector** in Settings to replace the seek bar with a live waveform. Click or drag anywhere along the wave to seek. Select **Vector reactivity** to cycle through Gentle, Balanced and Vivid. Balanced is the default. Changing playback volume leaves the motion unchanged.
 

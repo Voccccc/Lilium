@@ -66,7 +66,14 @@ W device, notice, query;
 float dpi = 1;
 unique_ptr<Bitmap> cover, fallback;
 Color tint(88, 43, 145);
-Track now() { return current >= 0 ? queueList[current] : Track{}; }
+// A playing file can outlive its queue entry. The cursor points to its
+// successor.
+optional<Track> finishing;
+int successor = 0;
+bool hasSong() { return current >= 0 || finishing.has_value(); }
+Track now() {
+  return finishing ? *finishing : current >= 0 ? queueList[current] : Track{};
+}
 W stamp(int ms) {
   wchar_t s[32];
   swprintf(s, 32, L"%d:%02d", ms / 60000, ms / 1000 % 60);
@@ -101,7 +108,9 @@ void artwork(Track song, bool refresh = true) {
 int visible = 1, firstTrack = 0;
 extern int resumeMs;
 void play(int i, int ms = 0) {
-  if (i < 0 || i >= int(queueList.size()))
+  if (i >= 0)
+    finishing.reset();
+  if ((i < 0 && !finishing) || i >= int(queueList.size()))
     return;
   current = i;
   resumeMs = 0;
@@ -114,7 +123,7 @@ void play(int i, int ms = 0) {
   size_t following = 0;
   vector<int> marks;
   int length = song.segment ? song.duration : 0;
-  if (!shuffleOn && repeatMode != 2) {
+  if (!finishing && !shuffleOn && repeatMode != 2) {
     for (int j = current + 1; j < int(queueList.size()); j++) {
       auto &next = queueList.records[j];
       if (song.segment) {
@@ -145,13 +154,29 @@ void nextSong(int step, bool automatic = false) {
   if (!n)
     return;
   int i = current + step;
-  if (automatic && repeatMode == 2)
+  if (finishing) {
+    i = successor + (step < 0 ? -1 : 0);
+    if (shuffleOn)
+      i = rand() % n;
+    else if (automatic && i >= n && repeatMode != 1)
+      return;
+  } else if (automatic && repeatMode == 2)
     i = current;
   else if (shuffleOn && n > 1)
     i = (current + 1 + rand() % (n - 1)) % n;
   else if (automatic && i >= n && !repeatMode)
     return;
-  play((i + n) % n);
+  // Skip unavailable paths during automatic advancement, bounded to one pass.
+  for (int tried = 0; tried < n; ++tried, ++i) {
+    if (automatic && i >= n && repeatMode != 1)
+      return;
+    int index = (i + n) % n;
+    error_code ec;
+    if (!automatic || fs::exists(queueList.path(index), ec)) {
+      play(index);
+      return;
+    }
+  }
 }
 W lower(W s) {
   CharLowerBuff(s.data(), s.size());
@@ -164,8 +189,18 @@ int drillPage = 0;
 bool descending = false;
 bool grouped() { return (page == 1 || page == 2) && !drill; }
 W groupKey(const Track &t) { return page == 1 ? t.album : t.artist; }
+struct LibraryPrompt {
+  bool open = false, alsoQueue = false;
+  int matches = 0;
+  vector<unsigned char> queued;
+} prompt;
 #include "queue.hpp"
 void filterRows(bool keepSelection) {
+  if (prompt.open) {
+    prompt = {};
+    if (searchBox && !compact)
+      ShowWindow(searchBox, SW_SHOW);
+  }
   if (!keepSelection)
     picking = {};
   groups.clear();
@@ -231,7 +266,7 @@ void toggle() {
       SetTimer(win, 1, 200, nullptr);
       syncVector();
     }
-  } else if (current >= 0)
+  } else if (hasSong())
     play(current, resumeMs);
   else
     chooseRow();
@@ -354,7 +389,7 @@ void paint(Graphics &g, float w, float h) {
   g.SetTextRenderingHint(TextRenderingHintAntiAlias);
   Color bg = surface(), ink = light ? Color(41, 31, 55) : Color(250, 247, 255),
         sub = light ? Color(92, 82, 108) : Color(176, 166, 194),
-        accent = highlight(), white(255, 255, 255), soft(211, 198, 231);
+        accent = highlight(), white(255, 255, 255), soft = displayed[5];
   g.Clear(bg);
   float right = compact ? w : clamp(w * .44f, 370.f, 600.f), left = w - right,
         x = w - right / 2;
@@ -984,6 +1019,7 @@ void paint(Graphics &g, float w, float h) {
       }
     }
   }
+  white = displayed[4];
   label(L"N O W   P L A Y I N G", left + 50, 33, right - 100, 12, soft, true,
         true);
   icon(w - 33, 33, L"\xE713", 19, white, settings);
@@ -1024,10 +1060,10 @@ void paint(Graphics &g, float w, float h) {
   }
   auto song = now();
   float mid = top + side + 37;
-  label(current < 0 ? L"Lilium" : song.title, left + 16, mid, right - 32, 23,
+  label(!hasSong() ? L"Lilium" : song.title, left + 16, mid, right - 32, 23,
         white, true, true);
   label(!notice.empty() ? notice
-        : current < 0   ? L"Choose a track to begin"
+        : !hasSong()    ? L"Choose a track to begin"
                         : details(song),
         left + 10, mid + 31, right - 20, 15, soft, true);
   auto bar = [&](float a, float y, float len, float value,
@@ -1085,9 +1121,8 @@ void paint(Graphics &g, float w, float h) {
   float nav = left + (split - left) / 2;
   hit(nav - 60, base - 18, 120, 36, [] { openPanel(View::Sound); });
   hits.back().name = L"Lilium Acoustics";
-  Color activeColor = panel == View::Sound || panel == View::Equalizer
-                          ? Color(226, 188, 255)
-                          : white;
+  Color activeColor =
+      panel == View::Sound || panel == View::Equalizer ? displayed[5] : white;
   for (int i = 0; i < 5; i++) {
     float half[] = {3, 6, 9, 5, 3};
     Pen level(activeColor, 1.8f);
@@ -1113,6 +1148,84 @@ void paint(Graphics &g, float w, float h) {
     hits.back().parameterIndex = 4;
     hits.back().name = L"Volume " + to_wstring(player.volume.load()) + L"%";
   }
+  if (prompt.open) {
+    hits.clear();
+    playIndex = -2;
+    SolidBrush veil(Color(132, 9, 6, 18));
+    g.FillRectangle(&veil, 0.f, 0.f, w, h);
+    float width = min(454.f, w - 40), x = (w - width) / 2, y = (h - 268) / 2;
+    auto roundBox = [&](float a, float b, float width, float height, float rad,
+                        Color color) {
+      GraphicsPath path;
+      float d = 2 * rad;
+      path.AddArc(a, b, d, d, 180, 90);
+      path.AddArc(a + width - d, b, d, d, 270, 90);
+      path.AddArc(a + width - d, b + height - d, d, d, 0, 90);
+      path.AddArc(a, b + height - d, d, d, 90, 90);
+      path.CloseFigure();
+      SolidBrush brush(color);
+      g.FillPath(&brush, &path);
+    };
+    roundBox(x, y + 6, width, 268, 21, Color(46, 0, 0, 0));
+    roundBox(x, y, width, 268, 21,
+             light ? Color(255, 255, 255)
+                   : mixColor(bg, Color(255, 255, 255), .055f));
+    lily(g, x + 37, y + 32, 21, accent);
+    label(L"Music library", x + 55, y + 32, width - 80, 13, accent, false,
+          true);
+    W quantity = picking.count == 1 ? L"this track"
+                                    : to_wstring(picking.count) + L" tracks";
+    label(L"Remove " + quantity + L" from your library?", x + 24, y + 73,
+          width - 48, 19, ink, false, true);
+    label(L"Your music files will stay on disk.", x + 24, y + 102, width - 48,
+          14, sub);
+    if (prompt.matches) {
+      bool hover = hot == int(hits.size());
+      Color wash = mixColor(bg, accent, hover ? .19f : .10f);
+      roundBox(x + 24, y + 128, width - 48, 44, 11, wash);
+      roundBox(x + 38, y + 141, 18, 18, 5, prompt.alsoQueue ? accent : sub);
+      if (!prompt.alsoQueue)
+        roundBox(x + 39.5f, y + 142.5f, 15, 15, 3.5f, wash);
+      else {
+        Pen tick(bg, 2);
+        PointF pts[] = {
+            {x + 42, y + 150}, {x + 46, y + 154}, {x + 52, y + 146}};
+        g.DrawLines(&tick, pts, 3);
+      }
+      W option = L"Also remove from queue";
+      label(option, x + 65, y + 150, width - 190, 14, ink, false, true);
+      label(to_wstring(prompt.matches) +
+                (prompt.matches == 1 ? L" match" : L" matches"),
+            x + width - 140, y + 150, 104, 13, sub, true);
+      hits.push_back({RectF(x + 24, y + 128, width - 48, 44),
+                      [](float) {
+                        prompt.alsoQueue = !prompt.alsoQueue;
+                        redraw();
+                      },
+                      option, ROLE_SYSTEM_CHECKBUTTON, 0,
+                      int(prompt.alsoQueue)});
+      if (prompt.alsoQueue && active && current >= 0 && prompt.queued[current])
+        label(L"The current track will finish playing.", x + 25, y + 190,
+              width - 50, 13, accent);
+    } else
+      label(L"None of these tracks are in the queue.", x + 24, y + 155,
+            width - 48, 14, sub);
+    auto button = [&](float a, W text, bool primary, void (*fn)()) {
+      bool hover = hot == int(hits.size());
+      roundBox(a, y + 210, 104, 38, 19,
+               primary ? (hover ? mixColor(accent, ink, .15f) : accent)
+                       : mixColor(bg, accent, hover ? .20f : .09f));
+      label(text, a, y + 229, 104, 14, primary ? bg : ink, true, true);
+      hits.push_back({RectF(a, y + 210, 104, 38),
+                      [fn](float) {
+                        keyboard = hot = -1;
+                        fn();
+                      },
+                      text});
+    };
+    button(x + width - 240, L"Cancel", false, dismissPrompt);
+    button(x + width - 126, L"Remove", true, confirmLibraryRemoval);
+  }
   if (keyboard >= 0 && keyboard < int(hits.size())) {
     Pen focus(accent, 2);
     auto b = hits[keyboard].box;
@@ -1133,17 +1246,17 @@ void progress(Graphics &g, float w, float h) {
   g.FillRectangle(&glow, left + 24, y - 14, right - 48, 28.f);
   g.FillRectangle(&glow, left + 35, y + 7, 68.f, 25.f);
   g.FillRectangle(&glow, w - 88, y + 7, 63.f, 25.f);
-  int length = current < 0 ? 0 : queueList.records[current].duration;
+  int length = finishing     ? finishing->duration
+               : current < 0 ? 0
+                             : queueList.records[current].duration;
   float start = left + 40,
         end =
             start +
             (right - 80) *
                 (length ? clamp(float(player.position) / length, 0.f, 1.f) : 0);
   rail(g, start, end, y, right - 80, true);
-  drawLabel(g, stamp(player.position), left + 39, y + 19, 60, 12,
-            Color(211, 198, 231));
-  drawLabel(g, stamp(length), w - 84, y + 19, 55, 12, Color(211, 198, 231),
-            true);
+  drawLabel(g, stamp(player.position), left + 39, y + 19, 60, 12, displayed[5]);
+  drawLabel(g, stamp(length), w - 84, y + 19, 55, 12, displayed[5], true);
 }
 // Exercise the same controls used by mouse and keyboard.
 bool verifyQueue() {
@@ -1215,6 +1328,8 @@ bool verifyQueue() {
   page = 1;
   reload();
   if (!click(L"Select") || !click(L"First 2 tracks") || picking.count != 2 ||
+      !click(L"Remove") || !prompt.open || prompt.alsoQueue ||
+      !click(L"Cancel") || library.size() != 4 || !click(L"Remove") ||
       !click(L"Remove"))
     return false;
   reload();
@@ -1227,19 +1342,42 @@ bool verifyQueue() {
   if (picking.count != 3)
     return false;
   removeSelection();
+  confirmLibraryRemoval();
   page = 0;
   filterRows();
   SendMessage(win, WM_KEYDOWN, VK_DELETE, 1L << 30);
   if (library.size() != 1 || library.path(0) != L"two")
     return false;
   SendMessage(win, WM_KEYDOWN, VK_DELETE, 0);
+  confirmLibraryRemoval();
   if (library.size() || excludedCount != 4 || now().path != L"two")
     return false;
   undoSelection();
   if (library.size() != 1 || excludedCount != 3)
     return false;
   restoreMusic(true);
-  return library.size() == 4 && !excludedCount && queueList.size() == 5;
+  page = 0;
+  filterRows();
+  query = L"first";
+  filterRows();
+  picking.all(true);
+  removeSelection();
+  if (!click(L"Also remove from queue") || !click(L"Remove") ||
+      queueList.size() != 2 || current != 0)
+    return false;
+  undoSelection();
+  query.clear();
+  filterRows();
+  active = true;
+  picking.all(true);
+  removeSelection();
+  if (!click(L"Also remove from queue") || !click(L"Remove") || !finishing ||
+      !active || queueList.size() || now().path != L"two")
+    return false;
+  undoSelection();
+  active = false;
+  return !finishing && library.size() == 4 && !excludedCount &&
+         queueList.size() == 5;
 }
 unique_ptr<Bitmap> back;
 int locate(float a, float b) {
@@ -1254,6 +1392,30 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   float w = r.right / dpi, h = (r.bottom - captionPixels()) / dpi;
   float a = GET_X_LPARAM(lp) / dpi,
         b = (GET_Y_LPARAM(lp) - captionPixels()) / dpi;
+  if (prompt.open) {
+    if (msg == WM_KEYDOWN) {
+      if (wp == VK_ESCAPE) {
+        keyboard = hot = -1;
+        dismissPrompt();
+        return 0;
+      }
+      if (wp != VK_TAB && wp != VK_SPACE && wp != VK_RETURN)
+        return 0;
+      if (wp != VK_TAB && keyboard < 0)
+        return 0;
+    }
+    if (msg == desktop::transportKey || msg == WM_APPCOMMAND) {
+      if (!hasSong() && !active)
+        return 0;
+    }
+    if (msg == WM_MOUSEWHEEL || msg == WM_CONTEXTMENU ||
+        msg == WM_LBUTTONDBLCLK)
+      return 0;
+    if (msg == WM_DROPFILES) {
+      DragFinish((HDROP)wp);
+      return 0;
+    }
+  }
   switch (msg) {
   case WM_NCACTIVATE:
     return DefWindowProc(hwnd, msg, wp, -1);
@@ -1390,8 +1552,9 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   case WM_SIZE:
     syncVector();
     if (searchBox) {
-      ShowWindow(searchBox,
-                 compact || panel != View::Library ? SW_HIDE : SW_SHOW);
+      ShowWindow(searchBox, prompt.open || compact || panel != View::Library
+                                ? SW_HIDE
+                                : SW_SHOW);
       MoveWindow(searchBox, 62 * dpi, captionPixels() + 136 * dpi,
                  (w - clamp(w * .44f, 370.f, 600.f) - 180) * dpi, 26 * dpi,
                  TRUE);
@@ -1457,7 +1620,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       auto f = sliderPosition(a, b);
       dragKind = -1;
       ReleaseCapture();
-      if (!kind && current >= 0) {
+      if (!kind && hasSong()) {
         bool paused = active && player.paused;
         play(current, f * now().duration);
         if (paused) {
@@ -1686,7 +1849,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                                            : i == 5 ? .1f
                                                                     : .02f),
                                   0.f, 1.f));
-        else if (current >= 0)
+        else if (hasSong())
           play(current, clamp(player.position.load() + 5000 * delta, 0,
                               max(0, now().duration - 1)));
         redraw();
@@ -1756,7 +1919,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       redraw();
     }
     if ((wp == VK_LEFT || wp == VK_RIGHT) &&
-        (GetKeyState(VK_CONTROL) & 0x8000) && current >= 0) {
+        (GetKeyState(VK_CONTROL) & 0x8000) && hasSong()) {
       play(current,
            clamp(player.position.load() + (wp == VK_LEFT ? -5000 : 5000), 0,
                  max(0, now().duration - 1)));
@@ -1834,7 +1997,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         frames.stop(5);
         return 0;
       }
-      if (dragKind < 0) {
+      if (!prompt.open && dragKind < 0) {
         RECT strip{LONG((w - clamp(w * .44f, 370.f, 600.f)) * dpi),
                    r.bottom - LONG(159 * dpi), r.right,
                    r.bottom - LONG(112 * dpi)};
@@ -1855,7 +2018,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (!active)
       return 0;
     if (int i = firstTrack + player.advance.load();
-        current != i && i < int(queueList.size())) {
+        !finishing && current != i && i < int(queueList.size())) {
       current = i;
       desktop::update(now().title, now().artist, true);
       redraw();
@@ -1873,10 +2036,19 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       desktop::update(L"", L"", false);
       if (notice.empty())
         nextSong(1, true);
+      if (finishing && !active) {
+        finishing.reset();
+        cover.reset();
+        artworkPath.clear();
+        ++artGeneration;
+        updatePalette();
+        player.position = 0;
+        SetWindowTextW(win, L"Lilium");
+      }
     }
     if (!active || dragKind >= 0 || panel == View::Path)
       redraw();
-    else if (!player.visualize) {
+    else if (!prompt.open && !player.visualize) {
       RECT strip{0, r.bottom - LONG(159 * dpi), r.right,
                  r.bottom - LONG(112 * dpi)};
       InvalidateRect(win, &strip, FALSE);
@@ -1894,7 +2066,8 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         Graphics g(back.get());
         g.TranslateTransform(0.f, float(captionPixels()));
         g.ScaleTransform(dpi, dpi);
-        if (!full && ps.rcPaint.top == r.bottom - LONG(159 * dpi) &&
+        if (!prompt.open && !full &&
+            ps.rcPaint.top == r.bottom - LONG(159 * dpi) &&
             ps.rcPaint.bottom == r.bottom - LONG(112 * dpi))
           progress(g, w, h);
         else {
@@ -2007,6 +2180,25 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     auto half = glowStart();
     if (half.GetValue() != mixColor(base, targetStart(), .5f).GetValue())
       return 68;
+    auto previousTint = tint;
+    for (auto color :
+         {Color(255, 255, 255), Color(0, 0, 0), Color(250, 180, 20),
+          Color(0, 255, 255), Color(180, 12, 205)}) {
+      tint = color;
+      origin = displayed;
+      destination = targetPalette();
+      for (int i = 0; i <= 48; i++) {
+        advancePalette(fadeStart + i * .01);
+        for (int j : {4, 5})
+          for (int k : {2, 3})
+            if ((luminance(displayed[j]) + .05f) /
+                    (luminance(displayed[k]) + .05f) <
+                4.5f)
+              return 86;
+      }
+    }
+    tint = previousTint;
+    displayed[2] = half;
     cover.reset();
     origin = displayed;
     destination = targetPalette();
@@ -2257,7 +2449,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
           L"Contours", L"Blue Hour", L"Tidal Glass"}) {
       int n = int(queueList.size()) % 4 + 2;
       for (int i = 0; i < n; ++i)
-        queueList.push_back({L"song.flac", W(L"Song ") + to_wstring(i + 1),
+        queueList.push_back({W(album) + to_wstring(i) + L".flac",
+                             W(L"Song ") + to_wstring(i + 1),
                              i % 2 ? L"Arden" : L"Sol", album, 189000});
     }
     filterRows();
@@ -2296,6 +2489,18 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     }
     if (small.Save(L"library-select.png", &png, nullptr) != Ok)
       return 84;
+    light = false;
+    updatePalette(false);
+    current = rows.front();
+    active = true;
+    removeSelection();
+    prompt.alsoQueue = true;
+    {
+      Graphics g(&bmp);
+      paint(g, 1040, 700);
+    }
+    if (bmp.Save(L"remove.png", &png, nullptr) != Ok)
+      return 85;
     return 0;
   }
   try {
