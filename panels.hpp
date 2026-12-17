@@ -233,6 +233,12 @@ W buildOptions() {
   case View::Updates:
     return L"Software updates";
   case View::Files:
+    if (excludedCount)
+      row(L"Restore removed music",
+          to_wstring(excludedCount) + L" removed from the library", [] {
+            restoreMusic(true);
+            redraw();
+          });
     row(L"Watch a folder", L"Keep music in this folder up to date", folder);
     row(
         L"Online artwork", L"Use release IDs with Cover Art Archive",

@@ -33,7 +33,11 @@ W ask(W caption, W initial = {}) {
              ? inputValue
              : L"";
 }
+void refreshExclusions();
 void restore() {
+  prefs.sql("CREATE TABLE IF NOT EXISTS excluded(path TEXT PRIMARY KEY COLLATE "
+            "NOCASE,recent INTEGER)");
+  refreshExclusions();
   prefs.sql("CREATE TABLE IF NOT EXISTS options(k TEXT PRIMARY KEY,v)");
   prefs.sql("CREATE TABLE IF NOT EXISTS "
             "queue(path,title,artist,album,duration,offset,segment)");
@@ -125,15 +129,18 @@ void persist() {
   }
   prefs.sql("COMMIT");
 }
-void reload() {
+void reload(bool refreshQueue = true) {
 
   map<W, Database::Row> edits;
   prefs.sql("SELECT * FROM edits", {}, [&](auto r) {
     auto key = r[0];
     edits.emplace(std::move(key), std::move(r));
   });
-  auto fresh = catalog.load(edits);
-  if (queueList.size()) {
+  unordered_set<W> excluded;
+  prefs.sql("SELECT path FROM excluded", {},
+            [&](auto r) { excluded.insert(std::move(r[0])); });
+  auto fresh = catalog.load(edits, excluded);
+  if (refreshQueue && queueList.size()) {
     // Resolve current queue entries against the new library without retaining
     // stale blocks.
     auto original = fresh.size();
@@ -165,6 +172,82 @@ void reload() {
 #include "tags.hpp"
 std::jthread writer;
 atomic_bool writing = false;
+// A library removal only changes the profile. Keep the scanner's index
+// intact so watched folders cannot immediately re-add excluded paths.
+bool libraryUndo = false;
+int excludedCount = 0;
+void refreshExclusions() {
+  prefs.sql("SELECT count(*),max(recent) FROM excluded", {}, [](auto row) {
+    excludedCount = _wtoi(row[0].c_str());
+    libraryUndo = _wtoi(row[1].c_str()) != 0;
+  });
+}
+void restoreMusic(bool all = false) {
+  try {
+    prefs.sql(all ? "DELETE FROM excluded"
+                  : "DELETE FROM excluded WHERE recent=1");
+    refreshExclusions();
+    reload(false);
+  } catch (...) {
+    MessageBox(win, L"Could not restore the library. Try again.", L"Lilium",
+               MB_ICONERROR);
+  }
+}
+void removeLibrarySelection() {
+  if (page == 3 || !picking.count || writing)
+    return;
+  int old = selected;
+  try {
+    prefs.sql("BEGIN IMMEDIATE");
+    prefs.sql("UPDATE excluded SET recent=0 WHERE recent=1");
+    sqlite3_stmt *raw = nullptr;
+    if (sqlite3_prepare_v2(prefs.db,
+                           "INSERT OR REPLACE INTO excluded VALUES(?,1)", -1,
+                           &raw, nullptr) != SQLITE_OK)
+      throw 1;
+    unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt(
+        raw, sqlite3_finalize);
+    for (int i = 0; i < int(library.size()); ++i)
+      if (picking.marked[i]) {
+        auto path = library.path(i);
+        if (sqlite3_bind_text16(raw, 1, path.c_str(), -1, SQLITE_TRANSIENT) !=
+                SQLITE_OK ||
+            sqlite3_step(raw) != SQLITE_DONE || sqlite3_reset(raw) != SQLITE_OK)
+          throw 1;
+      }
+    prefs.sql("COMMIT");
+  } catch (...) {
+    sqlite3_exec(prefs.db, "ROLLBACK", nullptr, nullptr, nullptr);
+    MessageBox(win, L"Could not update the library. Your files are unchanged.",
+               L"Lilium", MB_ICONERROR);
+    return;
+  }
+  libraryUndo = true;
+  excludedCount += picking.count;
+  size_t keep = 0;
+  for (size_t i = 0; i < library.size(); ++i)
+    if (!picking.marked[i])
+      library.records[keep++] = library.records[i];
+  library.records.resize(keep);
+  if (!keep)
+    library.clear();
+  filterRows();
+  selected = min(old, max(0, int(rows.size()) - 1));
+  scrollRow = max(0, selected - visible + 1);
+}
+void removeSelection() {
+  if (page == 3)
+    removeMarked();
+  else
+    removeLibrarySelection();
+}
+void undoSelection() {
+  if (page == 3)
+    undoRemoval();
+  else if (libraryUndo)
+    restoreMusic();
+}
+
 vector<W> written;
 INT_PTR CALLBACK tagsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
   auto *p = (metadata::Changes *)GetWindowLongPtr(h, DWLP_USER);

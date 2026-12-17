@@ -46,6 +46,20 @@ inline int benchmark(ULONGLONG start, bool soak = false) {
     if (library.size() != 4)
       return 2;
     queueList = library;
+    auto removalStart = secondsNow();
+    picking.all(true);
+    removeSelection();
+    reload();
+    if (library.size() != 0 || queueList.size() != 4)
+      return 14;
+    undoSelection();
+    if (library.size() != 4 || queueList.size() != 4)
+      return 15;
+    for (size_t i = 0; i < library.size(); ++i)
+      if (!fs::exists(library.path(i)))
+        return 16;
+    log << "Library removal, reload and undo ms (4 files) "
+        << (secondsNow() - removalStart) * 1000 << endl;
     current = 0;
     player.volume = 0;
     effects.depth = true;

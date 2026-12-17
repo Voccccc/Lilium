@@ -4,6 +4,8 @@ A portable music player for Windows 10 and 11 on x64. Extract the entire Windows
 
 ### What to try
 
+- In Queue, select a mix of tracks, albums and artists. Remove them and try Undo. In Tracks, remove an entry from the library and verify its file stays on disk.
+
 - In Settings, enable **Vector** and drag the waveform to seek. Try each reactivity setting.
 - Switch between tracks with and without artwork. **Dynamic color** starts on for new profiles. Try toggling Restore while a cover is visible.
 - Resize the window, switch display scales and explore About Lilium.

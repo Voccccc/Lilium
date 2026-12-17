@@ -8,6 +8,7 @@
 #include <mutex>
 #include <set>
 #include <sqlite3.h>
+#include <unordered_set>
 struct Track {
   W path, title, artist, album;
   int duration = 0, offset = 0;
@@ -156,12 +157,15 @@ struct Catalog {
     db.sql("REPLACE INTO songs VALUES(?,?,?,?,?,?)",
            {path, t.title, t.artist, t.album, to_wstring(t.duration), time});
   }
-  TrackList load(const map<W, Database::Row> &edits) {
+  TrackList load(const map<W, Database::Row> &edits,
+                 const unordered_set<W> &excluded) {
     TrackList list;
     db.sql("SELECT count(*) FROM songs", {},
            [&](auto r) { list.reserve(_wtoi(r[0].c_str())); });
     db.sql("SELECT path,title,artist,album,duration FROM songs", {},
            [&](auto r) {
+             if (!excluded.empty() && excluded.contains(r[0]))
+               return;
              if (!edits.empty()) {
                auto it = edits.find(r[0]);
                if (it != edits.end())

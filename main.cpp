@@ -183,8 +183,7 @@ void filterRows(bool keepSelection) {
                                     .append(v.album(i)))
                                   .find(query) != W::npos))
       rows.push_back(i);
-  if (page == 3)
-    picking.groupRows();
+  picking.groupRows();
   if (page != 3)
     stable_sort(rows.begin(), rows.end(), [&](int i, int j) {
       return page == 1 || page == 2 ? key(i) < key(j) : v.title(i) < v.title(j);
@@ -262,6 +261,16 @@ void add(W path) {
                    L"Lilium", 0);
       }
       return;
+    }
+    if (excludedCount) {
+      try {
+        prefs.sql("DELETE FROM excluded WHERE path=?", {path});
+        refreshExclusions();
+      } catch (...) {
+        notice = L"Could not restore this track.";
+        redraw();
+        return;
+      }
     }
     catalog.enqueue(path);
     notice = L"Indexing music…";
@@ -734,14 +743,25 @@ void paint(Graphics &g, float w, float h) {
     g.Restore(entrance);
   } else if (!compact) {
     lily(g, 42, 37, 31, accent);
+    bool librarySelect =
+        page != 3 && !rows.empty() && !picking.editing() && !libraryUndo;
+    float reserve = librarySelect ? 76.f : 0.f;
+    if (librarySelect) {
+      hit(left - 222, 14, 72, 44, [] {
+        picking.begin(0);
+        redraw();
+      });
+      hits.back().name = L"Select";
+      label(L"Select", left - 222, 36, 72, 14, accent, true, true);
+    }
     if (drill) {
-      hit(64, 12, left - 218, 50, [] {
+      hit(64, 12, left - 218 - reserve, 50, [] {
         drill.reset();
         filterRows();
       });
       hits.back().name = L"Back to results";
       label(L"‹  " + (drill->empty() ? W(L"Unknown") : *drill), 68, 36,
-            left - 222, 18, ink, false, true);
+            left - 222 - reserve, 18, ink, false, true);
     } else
       label(L"Lilium", 68, 36, 145, 25, ink, false, true);
     hit(left - 146, 14, 126, 44, [] { add(picker()); });
@@ -789,7 +809,8 @@ void paint(Graphics &g, float w, float h) {
     Pen line(Color(45, 161, 146, 192));
     g.DrawLine(&line, 26.f, 170.f, left - 26, 170.f);
     float rowTop = 181;
-    if (page == 3 && (queueList.size() || lastRemoval)) {
+    if (page == 3 ? (queueList.size() || lastRemoval)
+                  : (picking.editing() || libraryUndo)) {
       auto action = [&](float x, float y, float width, W text,
                         function<void()> fn, bool filled = false) {
         bool hover = hot == int(hits.size());
@@ -807,20 +828,22 @@ void paint(Graphics &g, float w, float h) {
       };
       float y = 195;
       if (!rows.empty()) {
-        const wchar_t *views[] = {L"By track", L"By album", L"By artist"};
-        for (int m = 0; m < 3; ++m) {
-          float x = 20 + 68 * m;
-          auto switchView = [m] {
-            if (m || picking.editing())
-              picking.begin(m);
-            filterRows(true);
-          };
-          if (picking.mode == m)
-            action(x, y, 68, views[m], switchView, true);
-          else {
-            hit(x, y - 17, 68, 34, switchView);
-            hits.back().name = views[m];
-            label(views[m], x, y, 68, 13, sub, true);
+        if (page == 3) {
+          const wchar_t *views[] = {L"By track", L"By album", L"By artist"};
+          for (int m = 0; m < 3; ++m) {
+            float x = 20 + 68 * m;
+            auto switchView = [m] {
+              if (m || picking.editing())
+                picking.begin(m);
+              filterRows(true);
+            };
+            if (picking.mode == m)
+              action(x, y, 68, views[m], switchView, true);
+            else {
+              hit(x, y - 17, 68, 34, switchView);
+              hits.back().name = views[m];
+              label(views[m], x, y, 68, 13, sub, true);
+            }
           }
         }
         action(left - 90, y, 70, picking.editing() ? L"Done" : L"Select", [] {
@@ -832,8 +855,13 @@ void paint(Graphics &g, float w, float h) {
           }
         });
       }
-      if (lastRemoval && !picking.editing())
-        action(left - (rows.empty() ? 90 : 157), y, 64, L"Undo", undoRemoval);
+      if (page != 3)
+        label(picking.editing() ? L"Remove from library"
+                                : L"Removed from library",
+              26, y, left - 190, 13, sub);
+      if ((page == 3 ? lastRemoval.has_value() : libraryUndo) &&
+          !picking.editing())
+        action(left - (rows.empty() ? 90 : 157), y, 64, L"Undo", undoSelection);
       rowTop = 218;
       if (picking.editing()) {
         bool all = picking.count == picking.matches;
@@ -844,7 +872,7 @@ void paint(Graphics &g, float w, float h) {
                                                : L" tracks selected"),
               105, 237, left - 223, 13, ink, true);
         if (picking.count)
-          action(left - 112, 237, 92, L"Remove", removeMarked, true);
+          action(left - 112, 237, 92, L"Remove", removeSelection, true);
         else
           label(L"Remove", left - 112, 237, 92, 13, sub, true);
         rowTop = 260;
@@ -867,7 +895,7 @@ void paint(Graphics &g, float w, float h) {
       int i = j + scrollRow;
       auto t = source()[rows[i]];
       float y = rowTop + 62 * j;
-      bool editing = page == 3 && picking.editing();
+      bool editing = picking.editing();
       bool batch = editing && picking.mode;
       int state = editing ? picking.checked(rows[i]) : 0;
       bool playing =
@@ -879,8 +907,7 @@ void paint(Graphics &g, float w, float h) {
       }
       float removeSpace = page == 3 && !editing ? 46.f : 0.f;
       hit(0, y, left - removeSpace, 61, [i] {
-        if (page == 3 &&
-            (picking.editing() || (GetKeyState(VK_CONTROL) & 0x8000) ||
+        if ((picking.editing() || (GetKeyState(VK_CONTROL) & 0x8000) ||
              (GetKeyState(VK_SHIFT) & 0x8000))) {
           if (!picking.editing()) {
             picking.begin(0);
@@ -894,6 +921,7 @@ void paint(Graphics &g, float w, float h) {
       });
       hits.back().role =
           editing ? ROLE_SYSTEM_CHECKBUTTON : ROLE_SYSTEM_LISTITEM;
+      hits.back().parameterIndex = i;
       W name = batch       ? (picking.mode == 1 ? t.album : t.artist)
                : grouped() ? groupKey(t)
                            : t.title;
@@ -930,7 +958,7 @@ void paint(Graphics &g, float w, float h) {
       label(name, 65, y + 19, left - 143 - removeSpace, 16,
             playing ? accent : ink, false, true);
       label(detail, 65, y + 42, left - 143 - removeSpace, 13, sub);
-      if (!batch)
+      if (!batch && !(editing && grouped()))
         label(grouped() ? L"›" : stamp(t.duration), left - 78 - removeSpace,
               y + 30, 65, 13, sub, true);
       if (removeSpace) {
@@ -1174,8 +1202,44 @@ bool verifyQueue() {
   removeMarked();
   if (queueList.size() || current != -1 || !click(L"Undo"))
     return false;
-  return current == 1 && resumeMs == 1200 && queueList.size() == 5 &&
-         !lastRemoval;
+  if (current != 1 || resumeMs != 1200 || queueList.size() != 5 || lastRemoval)
+    return false;
+  prefs.open(L":memory:");
+  catalog.start(win, L":memory:");
+  restore();
+  for (int i : {0, 1, 3, 4}) {
+    auto t = queueList[i];
+    catalog.db.sql("INSERT INTO songs VALUES(?,?,?,?,10000,1)",
+                   {t.path, t.title, t.artist, t.album});
+  }
+  page = 1;
+  reload();
+  if (!click(L"Select") || !click(L"First 2 tracks") || picking.count != 2 ||
+      !click(L"Remove"))
+    return false;
+  reload();
+  if (library.size() != 2 || queueList.size() != 5 || current != 1 ||
+      !click(L"Undo") || library.size() != 4)
+    return false;
+  page = 2;
+  filterRows();
+  picking.select(0);
+  if (picking.count != 3)
+    return false;
+  removeSelection();
+  page = 0;
+  filterRows();
+  SendMessage(win, WM_KEYDOWN, VK_DELETE, 1L << 30);
+  if (library.size() != 1 || library.path(0) != L"two")
+    return false;
+  SendMessage(win, WM_KEYDOWN, VK_DELETE, 0);
+  if (library.size() || excludedCount != 4 || now().path != L"two")
+    return false;
+  undoSelection();
+  if (library.size() != 1 || excludedCount != 3)
+    return false;
+  restoreMusic(true);
+  return library.size() == 4 && !excludedCount && queueList.size() == 5;
 }
 unique_ptr<Bitmap> back;
 int locate(float a, float b) {
@@ -1449,6 +1513,13 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   }
   case WM_LBUTTONDOWN:
   case WM_LBUTTONDBLCLK: {
+    // The first click may move a different song under the cursor.
+    static bool listAction = false;
+    if (msg == WM_LBUTTONDBLCLK && listAction) {
+      listAction = false;
+      return 0;
+    }
+    listAction = false;
     keyboard = -1;
     SetFocus(win);
     int i = locate(a, b);
@@ -1465,6 +1536,9 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SendMessage(win, WM_MOUSEMOVE, wp, lp);
         return 0;
       }
+      listAction = panel == View::Library && !compact && b >= 170 &&
+                   a < w - clamp(w * .44f, 370.f, 600.f) &&
+                   hit.role != ROLE_SYSTEM_LISTITEM;
       hit.fn((a - hit.box.X) / hit.box.Width);
       if (msg == WM_LBUTTONDBLCLK && hit.role == ROLE_SYSTEM_LISTITEM &&
           !picking.editing())
@@ -1533,14 +1607,16 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (picking.editing()) {
       if (picking.count) {
         HMENU menu = CreatePopupMenu();
-        AppendMenu(menu, 0, 1, L"Remove selected from queue");
+        AppendMenu(menu, 0, 1,
+                   page == 3 ? L"Remove selected from queue"
+                             : L"Remove selected from library");
         POINT pt;
         GetCursorPos(&pt);
         int cmd =
             TrackPopupMenu(menu, TPM_RETURNCMD, pt.x, pt.y, 0, win, nullptr);
         DestroyMenu(menu);
         if (cmd)
-          removeMarked();
+          removeSelection();
       }
       return 0;
     }
@@ -1550,24 +1626,42 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       AppendMenu(menu, 0, 2, L"Remove");
       AppendMenu(menu, 0, 3, L"Move up");
       AppendMenu(menu, 0, 4, L"Move down");
-    } else
+    } else {
       AppendMenu(menu, 0, 5, L"Edit library tags…");
+      AppendMenu(menu, 0, 6, L"Remove from library");
+    }
     POINT pt;
     GetCursorPos(&pt);
     POINT loc = pt;
     ScreenToClient(win, &loc);
     int idx = locate(loc.x / dpi, (loc.y - captionPixels()) / dpi);
-    if (idx >= 0 && hits[idx].box.Height == 61)
-      hits[idx].fn(0);
+    if (lp != -1) {
+      if (idx < 0 || hits[idx].role != ROLE_SYSTEM_LISTITEM) {
+        DestroyMenu(menu);
+        return 0;
+      }
+      selected = hits[idx].parameterIndex;
+      redraw();
+    }
     int cmd = TrackPopupMenu(menu, TPM_RETURNCMD, pt.x, pt.y, 0, win, nullptr);
     DestroyMenu(menu);
-    if (cmd == 5)
+    if (cmd == 6) {
+      picking.select(selected);
+      removeLibrarySelection();
+    } else if (cmd == 5)
       editTags(false);
     else if (cmd)
       queueEdit(cmd);
     return 0;
   }
   case WM_KEYDOWN:
+    if (wp == VK_DELETE) {
+      if (lp & (1L << 30))
+        return 0;
+      if (keyboard >= 0 && keyboard < int(hits.size()) &&
+          hits[keyboard].role == ROLE_SYSTEM_LISTITEM)
+        selected = hits[keyboard].parameterIndex;
+    }
     if (wp == VK_TAB && !hits.empty()) {
       int n = hits.size();
       int i = GetKeyState(VK_SHIFT) & 0x8000
@@ -1602,14 +1696,14 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       redraw();
     }
 
-    if (page == 3 && panel == View::Library && !compact) {
+    if (panel == View::Library && !compact) {
       bool ctrl = GetKeyState(VK_CONTROL) & 0x8000;
       if (ctrl && wp == 'A') {
         picking.all(true);
         return 0;
       }
       if (ctrl && wp == 'Z') {
-        undoRemoval();
+        undoSelection();
         return 0;
       }
       if (picking.editing()) {
@@ -1618,7 +1712,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
           return 0;
         }
         if (wp == VK_DELETE) {
-          removeMarked();
+          removeSelection();
           return 0;
         }
         if (wp == VK_SPACE || wp == VK_RETURN) {
@@ -1668,8 +1762,15 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                  max(0, now().duration - 1)));
       return 0;
     }
-    if (wp == VK_DELETE && page == 3 && !compact)
-      queueEdit(2);
+    if (wp == VK_DELETE && !compact) {
+      if (page == 3)
+        queueEdit(2);
+      else {
+        picking.select(selected);
+        removeLibrarySelection();
+      }
+      return 0;
+    }
     if (wp == 'Q')
       queueEdit(1);
     if (wp >= '1' && wp <= '4') {
@@ -1685,7 +1786,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (wp == VK_LEFT || wp == VK_RIGHT)
       nextSong(wp == VK_RIGHT ? 1 : -1);
     if (wp == VK_DOWN || wp == VK_UP) {
-      if (page == 3 && (GetKeyState(VK_SHIFT) & 0x8000) && !picking.editing() &&
+      if ((GetKeyState(VK_SHIFT) & 0x8000) && !picking.editing() &&
           !rows.empty()) {
         picking.begin(0);
         picking.anchor = selected;
@@ -2184,6 +2285,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     }
     if (small.Save(L"queue-small.png", &png, nullptr) != Ok)
       return 82;
+    library = queueList;
+    page = 1;
+    filterRows();
+    picking.select(0);
+    picking.select(1);
+    {
+      Graphics g(&small);
+      paint(g, 770, 550);
+    }
+    if (small.Save(L"library-select.png", &png, nullptr) != Ok)
+      return 84;
     return 0;
   }
   try {

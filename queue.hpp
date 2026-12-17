@@ -4,13 +4,13 @@
 
 // Identify occurrences by their queue positions, never by file path. The
 // same recording may appear twice or be split into several cue entries.
-struct QueueSelection {
+struct TrackSelection {
   int mode = 0, anchor = -1, count = 0, matches = 0;
   vector<unsigned char> marked;
   bool editing() const { return !marked.empty(); }
   void begin(int view) {
     if (!editing())
-      marked.resize(queueList.size());
+      marked.resize(source().size());
     mode = view;
     anchor = -1;
   }
@@ -33,7 +33,7 @@ struct QueueSelection {
   int checked(int i) const {
     if (!editing())
       return 0;
-    if (!mode)
+    if (!mode && !grouped())
       return marked[i];
     auto &members = groups.at(i);
     int n = count_if(members.begin(), members.end(),
@@ -45,7 +45,7 @@ struct QueueSelection {
       count += int(value) - marked[j];
       marked[j] = value;
     };
-    if (mode)
+    if (mode || grouped())
       for (int j : groups.at(i))
         mark(j);
     else

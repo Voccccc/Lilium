@@ -344,3 +344,7 @@ The hidden native window with 100,004 tracks at 1044 × 701 used 36,364 KiB idle
 ## 39 Queue editing
 
 Grouping 100,004 queued entries into 15,001 albums, selecting all, removing them and undoing the removal took 26.44 ms in one in-memory Release run. This excludes UI painting and disk persistence. Muted playback completed five transitions with zero starvation observations.
+
+## 40 Library removal
+
+Removing four indexed tracks, reloading the catalog, undoing and checking all four files still existed took 3.29 ms with in-memory test databases. This does not measure a large disk-backed library edit. Queue grouping, select-all, removal and undo took 25.31 ms for 100,004 entries. The separate native idle test measured 36,176 KiB for 100,004 tracks. The muted playback run observed five transitions and zero starvation events.
