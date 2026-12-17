@@ -2066,11 +2066,37 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     updates::finish();
     redraw();
     return 0;
+  case WM_QUERYENDSESSION:
+    if (prefs.db && !writing) {
+      try {
+        persist();
+      } catch (...) { /* Preserve the last committed session. */
+      }
+    }
+    return TRUE;
   case WM_CLOSE:
     if (writing) {
       MessageBox(win, L"Please wait for the tag update to finish.", L"Lilium",
                  MB_OK);
       return 0;
+    }
+    for (;;) {
+      try {
+        persist();
+        break;
+      } catch (...) {
+        int answer =
+            MessageBox(hwnd,
+                       L"Lilium couldn’t save your queue and settings. Try "
+                       L"again?\n\nChoose No to close with the previous "
+                       L"session, or Cancel to stay in Lilium.",
+                       L"Session not saved", MB_YESNOCANCEL | MB_ICONWARNING);
+        if (answer == IDYES)
+          continue;
+        if (answer != IDNO)
+          return 0;
+        break;
+      }
     }
     break;
   case WM_DESTROY:
@@ -2750,11 +2776,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       DispatchMessage(&msg);
     }
   }
-  try {
-    persist();
-  } catch (...) {
-    MessageBox(win, L"Session save failed", L"Lilium", 0);
-  }
+
   if (writer.joinable())
     writer.join();
   player.cancel();

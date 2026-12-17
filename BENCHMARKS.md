@@ -367,3 +367,11 @@ Release x64, local default WASAPI endpoint. The queue packet test invoked the li
 At 44.1 kHz the three cases submitted 66,472, 55,367 and 44,261 content frames. At 48 kHz they submitted 72,322, 60,242 and 48,161. The endpoint rejected 32-bit Pure at both rates. The separate muted CUE test retained 26,460 frames after two ranges were removed. Native idle working set was 36,236 KiB with 100,004 tracks.
 
 These measurements end immediately before WASAPI ReleaseBuffer. Shared output may be mixed or resampled by Windows. No physical output was captured. The probes edited at least 150 ms into the playing file with time left to decode a replacement. Edits after audio is submitted, slow storage and incompatible formats are outside these results.
+
+## 44–45 · Local Release preview
+
+Both milestones passed all six CTest cases. The preview renderer produced the German and English poem layouts. These snapshots do not measure animation frame pacing.
+
+The session test injected an SQLite failure on the third queue insert after changing track order and volume. It verified rollback, restored the previous first track, queue count, current index, volume and Acoustics settings, then saved again successfully. Saving 100,004 queue entries took 88.2 ms in memory. The test checked the stored row count. This excludes filesystem latency and power loss.
+
+The hidden native window at 1046 × 733 with a 100,004-track library used 36,584 KiB at idle. Process creation through hidden paint took 572 ms. The separate 6.17-second muted playback test recorded five transitions and zero starvation observations.

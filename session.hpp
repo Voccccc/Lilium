@@ -117,17 +117,43 @@ void persist() {
   options[L"volume"] = to_wstring(player.volume.load());
   options[L"track"] = to_wstring(current);
   options[L"position"] = to_wstring(active ? player.position.load() : resumeMs);
-  prefs.sql("BEGIN");
-  for (auto &[k, v] : options)
-    prefs.sql("REPLACE INTO options VALUES(?,?)", {k, v});
-  prefs.sql("DELETE FROM queue");
-  for (size_t idx = 0; idx < queueList.size(); ++idx) {
-    auto t = queueList[idx];
-    prefs.sql("INSERT INTO queue VALUES(?,?,?,?,?,?,?)",
-              {t.path, t.title, t.artist, t.album, to_wstring(t.duration),
-               to_wstring(t.offset), to_wstring(t.segment)});
+  prefs.sql("BEGIN IMMEDIATE");
+  try {
+    for (auto &[k, v] : options)
+      prefs.sql("REPLACE INTO options VALUES(?,?)", {k, v});
+    prefs.sql("DELETE FROM queue");
+    // Compile once per save. An interrupted replacement must leave both the
+    // previous queue and its matching playback settings intact.
+    sqlite3_stmt *raw = nullptr;
+    if (sqlite3_prepare_v2(prefs.db, "INSERT INTO queue VALUES(?,?,?,?,?,?,?)",
+                           -1, &raw, nullptr) != SQLITE_OK)
+      throw 1;
+    unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> statement(
+        raw, sqlite3_finalize);
+    for (size_t i = 0; i < queueList.size(); ++i) {
+      auto path = queueList.path(i);
+      auto text = [&](int column, wstring_view value) {
+        if (sqlite3_bind_text16(raw, column, value.data(),
+                                int(value.size() * sizeof(wchar_t)),
+                                SQLITE_TRANSIENT) != SQLITE_OK)
+          throw 1;
+      };
+      text(1, path);
+      text(2, queueList.title(i));
+      text(3, queueList.artist(i));
+      text(4, queueList.album(i));
+      const auto &item = queueList.records[i];
+      if (sqlite3_bind_int(raw, 5, item.duration) != SQLITE_OK ||
+          sqlite3_bind_int(raw, 6, item.offset) != SQLITE_OK ||
+          sqlite3_bind_int(raw, 7, item.segment) != SQLITE_OK ||
+          sqlite3_step(raw) != SQLITE_DONE || sqlite3_reset(raw) != SQLITE_OK)
+        throw 1;
+    }
+    prefs.sql("COMMIT");
+  } catch (...) {
+    sqlite3_exec(prefs.db, "ROLLBACK", nullptr, nullptr, nullptr);
+    throw;
   }
-  prefs.sql("COMMIT");
 }
 void reload(bool refreshQueue = true) {
 

@@ -105,15 +105,35 @@ inline int benchmark(ULONGLONG start, bool soak = false) {
     effects.graphic = true;
     effects.bands = profiles[2];
     persist();
+    // Fail the third replacement row after the old queue and settings have
+    // been overwritten inside the transaction. Verify rollback then retry.
+    prefs.sql("CREATE TEMP TRIGGER fail_save BEFORE INSERT ON queue WHEN "
+              "(SELECT count(*) FROM queue)=2 BEGIN SELECT "
+              "RAISE(ABORT,'injected write failure'); END");
+    auto firstPath = queueList.path(0);
+    swap(queueList.records[0], queueList.records[1]);
+    player.volume = 37;
+    bool failed = false;
+    try {
+      persist();
+    } catch (...) {
+      failed = true;
+    }
+    if (!failed || !sqlite3_get_autocommit(prefs.db))
+      return 22;
+    prefs.sql("DROP TRIGGER fail_save");
     effects = {};
     options.clear();
     queueList.clear();
     restore();
-    if (queueList.size() != 4 || current != 0 || player.volume != 0)
+    if (queueList.size() != 4 || current != 0 || player.volume != 0 ||
+        queueList.path(0) != firstPath)
       return 3;
     if (!effects.graphic || !effects.depth || effects.depthAmount != 7 ||
         effects.bands != profiles[2])
       return 9;
+    persist();
+    log << "Session rollback and retry passed" << endl;
     effects = {};
     vector<W> next(soak ? 0 : 5, now().path);
     active = true;
@@ -229,7 +249,19 @@ inline int benchmark(ULONGLONG start, bool soak = false) {
         << chrono::duration<double, milli>(chrono::steady_clock::now() - timer)
                .count()
         << " albums " << albums << " tracks " << queueList.size() << endl;
-    return queueList.size() == library.size() && !lastRemoval ? 0 : 13;
+    timer = chrono::steady_clock::now();
+    persist();
+    log << "Queue save ms (in-memory SQLite) "
+        << chrono::duration<double, milli>(chrono::steady_clock::now() - timer)
+               .count()
+        << endl;
+    int savedRows = 0;
+    prefs.sql("SELECT count(*) FROM queue", {},
+              [&](auto r) { savedRows = _wtoi(r[0].c_str()); });
+    return queueList.size() == library.size() && !lastRemoval &&
+                   savedRows == int(queueList.size())
+               ? 0
+               : 13;
   } catch (...) {
     return 6;
   }
