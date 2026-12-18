@@ -88,8 +88,12 @@ struct DeviceListener : Listener<IMMNotificationClient> {
     PostMessage(window, outputChanged, 0, 0);
     return S_OK;
   }
-  HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override { return S_OK; }
-  HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR) override { return S_OK; }
+  HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR id) override {
+    return OnDeviceStateChanged(id, DEVICE_STATE_ACTIVE);
+  }
+  HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR id) override {
+    return OnDeviceStateChanged(id, DEVICE_STATE_NOTPRESENT);
+  }
   HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR,
                                                    const PROPERTYKEY) override {
     return S_OK;

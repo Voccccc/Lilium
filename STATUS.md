@@ -14,6 +14,8 @@ Pure playback passed the Solo's internal digital loopback comparison at 44.1 kHz
 
 Shared and Pure queue edits passed on the Solo at both 44.1 and 48 kHz with a reported 256-sample driver buffer. Pure accepted 16-bit and 24-bit stereo at the selected device rate. The earlier startup failure remains unexplained. See [measurements](BENCHMARKS.md) for the distinction between submitted samples and physical output.
 
+Muted Shared playback passed a simulated suspend and wake, failed output selection and retry. The player retains the position until Play is pressed. Physical sleep and hot unplug still need testing.
+
 Windows reported a different playback endpoint ID between runs. A saved selection tied to the inactive ID can show Disconnected. Select the current Scarlett in Settings → Audio output, or use Default output if Windows already routes music to the Scarlett.
 
 ## Alpha 6

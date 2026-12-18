@@ -1354,6 +1354,46 @@ int locate(float a, float b) {
       return i;
   return -1;
 }
+void syncPlayingTrack() {
+  int i = firstTrack + player.advance.load();
+  if ((finishing ? i >= successor : current != i) && i >= 0 &&
+      i < int(queueList.size())) {
+    finishing.reset();
+    current = i;
+    desktop::update(now().title, now().artist, true);
+    redraw();
+    artwork(now(), false);
+    SetWindowText(win, (now().title + L"   •   Lilium").c_str());
+  }
+}
+constexpr auto outputHint =
+    L"Reconnect your output or choose another in Settings, then press play.";
+void interruptOutput(const wchar_t *message) {
+  if (!active)
+    return;
+  player.cancel();
+  // A gapless transition may have completed since the previous UI tick.
+  syncPlayingTrack();
+  resumeMs = player.position;
+  active = false;
+  KillTimer(win, 1);
+  frames.stop(5);
+  notice = message;
+  desktop::update(now().title, now().artist, false);
+  redraw();
+}
+bool selectedOutputGone() {
+  try {
+    ComPtr<IMMDevice> endpoint;
+    auto result = enumerator()->GetDevice(device.c_str(), &endpoint);
+    DWORD state = 0;
+    return result == E_NOTFOUND ||
+           (SUCCEEDED(result) && SUCCEEDED(endpoint->GetState(&state)) &&
+            state != DEVICE_STATE_ACTIVE);
+  } catch (...) {
+    return false;
+  }
+}
 LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   RECT r;
   GetClientRect(hwnd, &r);
@@ -1697,26 +1737,24 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         (wp == desktop::Pause && active && !player.paused))
       toggle();
     return 0;
+  case WM_POWERBROADCAST:
+    if (wp == PBT_APMSUSPEND)
+      interruptOutput(L"Playback paused for sleep. Press play to resume.");
+    if (wp == PBT_APMRESUMEAUTOMATIC || wp == PBT_APMRESUMESUSPEND)
+      PostMessage(hwnd, desktop::outputChanged, 0, 0);
+    return TRUE;
   case desktop::outputChanged:
     if (panel == View::Settings || panel == View::Outputs) {
       outputs = devices();
       redraw();
     }
-    if (wp && device.empty() && active) {
+    if (active && !device.empty() && selectedOutputGone())
+      interruptOutput(outputHint);
+    else if (wp && device.empty() && active) {
       if (!pure)
         reconfigure();
-      else {
-        resumeMs = player.position;
-        player.cancel();
-        active = false;
-        {
-          KillTimer(win, 1);
-          frames.stop(5);
-        }
-        notice = L"Output changed. Press play to resume Pure.";
-        desktop::update(L"", L"", false);
-        redraw();
-      }
+      else
+        interruptOutput(L"Output changed. Press play to resume Pure.");
     }
     return 0;
   case WM_APPCOMMAND:
@@ -1936,7 +1974,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (wp == 'S')
       settings();
     return 0;
-  case WM_TIMER:
+  case WM_TIMER: {
     if (wp == 9) {
       if (panel != View::Equalizer || IsIconic(win) ||
           secondsNow() >= presetSlide.start + PresetSlide::duration)
@@ -1999,18 +2037,13 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (!active)
       return 0;
-    if (int i = firstTrack + player.advance.load();
-        (finishing ? i >= successor : current != i) && i >= 0 &&
-        i < int(queueList.size())) {
-      finishing.reset();
-      current = i;
-      desktop::update(now().title, now().artist, true);
-      redraw();
-      artwork(now(), false);
-      SetWindowText(win, (now().title + L"   •   Lilium").c_str());
+    const bool ended = player.finished;
+    if (ended && player.outputLost) {
+      interruptOutput(outputHint);
+      return 0;
     }
-
-    if (player.finished) {
+    syncPlayingTrack();
+    if (ended) {
       active = false;
       {
         KillTimer(win, 1);
@@ -2038,6 +2071,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       InvalidateRect(win, &strip, FALSE);
     }
     return 0;
+  }
   case WM_PAINT: {
     PAINTSTRUCT ps;
     auto dc = BeginPaint(hwnd, &ps);

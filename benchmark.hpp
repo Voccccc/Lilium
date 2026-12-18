@@ -184,6 +184,43 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
     log << "Session rollback and retry passed" << endl;
     effects = {};
     effects.space = spaceLibrary;
+    if (!soak) {
+      // Send power messages to the test window only. Never suspend Windows
+      // or reconfigure a real endpoint. All playback here is muted.
+      play(0, 175);
+      auto waitForProgress = [](int start) {
+        double end = secondsNow() + 5;
+        while (!player.finished && player.position <= start &&
+               secondsNow() < end)
+          Sleep(5);
+        return !player.finished && player.position > start;
+      };
+      if (!waitForProgress(175))
+        return 31;
+      SendMessage(win, WM_POWERBROADCAST, PBT_APMSUSPEND, 0);
+      int saved = resumeMs;
+      SendMessage(win, WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC, 0);
+      if (active || saved <= 175 || player.position != saved)
+        return 32;
+      device = L"{0.0.0.00000000}.{00000000-0000-0000-0000-000000000000}";
+      toggle();
+      auto deadline = secondsNow() + 5;
+      while (!player.finished && secondsNow() < deadline)
+        Sleep(5);
+      if (!player.finished || !player.outputLost)
+        return 33;
+      SendMessage(win, WM_TIMER, 1, 0);
+      if (active || resumeMs != saved || notice != outputHint)
+        return 34;
+      device = output;
+      toggle();
+      if (!waitForProgress(saved) || current != 0)
+        return 35;
+      log << "Output retry advanced from " << saved << " to "
+          << player.position << " ms" << endl;
+      interruptOutput(L"");
+      resumeMs = 0;
+    }
     auto loadLargeLibrary = [&] {
       catalog.db.sql(
           "WITH RECURSIVE tracks(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM "

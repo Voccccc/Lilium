@@ -247,6 +247,7 @@ struct Player {
 #endif
   atomic_bool ready = false, stop = false, paused = false, done = false,
               finished = false;
+  bool outputLost = false; // Read only after finished or joining the worker.
   atomic<int> position = 0, volume = 90, drops = 0;
   atomic<uint64_t> head = 0, tail = 0;
   vector<BYTE> ring;
@@ -313,6 +314,7 @@ struct Player {
             vector<int> cueMarks = {}, size_t queued = 0,
             function<W(size_t)> pathAt = {}) {
     cancel();
+    outputLost = false;
     stop = paused = done = finished = false;
     position = ms;
     head = tail = drops = 0;
@@ -345,9 +347,15 @@ struct Player {
         }
         ComPtr<IMMDevice> d;
         auto e = enumerator();
-        check(device.empty()
-                  ? e->GetDefaultAudioEndpoint(eRender, eMultimedia, &d)
-                  : e->GetDevice(device.c_str(), &d));
+        auto result = device.empty()
+                          ? e->GetDefaultAudioEndpoint(eRender, eMultimedia, &d)
+                          : e->GetDevice(device.c_str(), &d);
+        DWORD state = 0;
+        if (FAILED(result) || FAILED(d->GetState(&state)) ||
+            state != DEVICE_STATE_ACTIVE) {
+          outputLost = true;
+          throw L"Audio output unavailable";
+        }
         endpoint::Stream stream;
         stream.open(d.Get(), rate, channels, bits, pure);
         auto &a = stream.client;
@@ -631,8 +639,10 @@ struct Player {
               auto status = WaitForMultipleObjects(2, events, FALSE, 2000);
               if (status == WAIT_OBJECT_0)
                 continue;
-              if (status != WAIT_OBJECT_0 + 1)
+              if (status != WAIT_OBJECT_0 + 1) {
+                outputLost = true;
                 throw L"Audio device stopped responding";
+              }
             }
             reading = true;
             auto t = tail.load();
@@ -726,6 +736,9 @@ struct Player {
       } catch (const wchar_t *x) {
         error = x;
       } catch (long code) {
+        outputLost = code == AUDCLNT_E_DEVICE_INVALIDATED ||
+                     code == AUDCLNT_E_SERVICE_NOT_RUNNING ||
+                     code == AUDCLNT_E_RESOURCES_INVALIDATED;
         wchar_t msg[128];
         swprintf(msg, 128, L"Audio or file error 0x%08lX", code);
         error = msg;
