@@ -15,7 +15,8 @@ enum class View {
   Playlists,
   Outputs,
   Path,
-  Files
+  Files,
+  Import
 };
 View panel = View::Library, soundParent = View::Library;
 int animating = -1;
@@ -159,6 +160,16 @@ void openPanel(View p) {
   ShowWindow(searchBox, p == View::Library && !compact ? SW_SHOW : SW_HIDE);
   redraw();
 }
+void importFolder(bool once) {
+  if (!folder(once))
+    return;
+  page = 0;
+  drill.reset();
+  query.clear();
+  SetWindowTextW(searchBox, L"");
+  filterRows();
+  openPanel(View::Library);
+}
 void settings() {
   openPanel(panel == View::Settings ? View::Library : View::Settings);
 }
@@ -294,6 +305,19 @@ W buildOptions() {
     return logoClicks >= 7 ? L"Elfenlied" : L"About";
   case View::Updates:
     return L"Software updates";
+  case View::Import:
+    row(L"Import folder", L"Add music from this folder and its subfolders",
+        [] { importFolder(true); });
+    row(L"Add a file", L"Choose a song, playlist or cue sheet", [] {
+      auto path = picker();
+      if (path.empty())
+        return;
+      openPanel(View::Library);
+      add(path);
+    });
+    row(L"Watch a folder", L"Import now and follow changes automatically",
+        [] { importFolder(false); });
+    return L"Add music";
   case View::Files:
     if (excludedCount)
       row(L"Restore removed music",
@@ -301,7 +325,10 @@ W buildOptions() {
             restoreMusic(true);
             redraw();
           });
-    row(L"Watch a folder", L"Keep music in this folder up to date", folder);
+    row(L"Import folder", L"Include subfolders without watching for changes",
+        [] { importFolder(true); });
+    row(L"Watch a folder", L"Keep music in this folder up to date",
+        [] { importFolder(false); });
     row(
         L"Online artwork", L"Use release IDs with Cover Art Archive",
         [] {

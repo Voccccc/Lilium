@@ -6,7 +6,9 @@ Long titles and artist or album credits in Now Playing glide back and forth, res
 
 **Previous** restarts the current song after three seconds of playback. Press again within the first three seconds to go to the previous track. This also works with the left arrow and headset controls. Turn off **Settings → Restart with Previous** to skip back immediately.
 
-Extract the whole archive before launching Lilium.exe. Use Add music or drop files and folders. Watch a folder under Settings → Music library indexes subfolders and tracks changes. Double-click a song to start. Double-click an album or artist to open it. Click the count to reverse sorting. Use the header to return. Right-click a row to append it to the queue or change queue order. A new selection outside Queue starts a new queue.
+Extract the whole archive before launching Lilium.exe. Choose **Add music → Import folder** or press **Shift+O** in the library to scan a folder and its subfolders once. Repeating an import skips duplicates and keeps previously removed tracks hidden. Use **Add music → Watch a folder** or drop a folder into Lilium to follow changes automatically. A one-time import does not cancel an existing watch. Choose **Add a file** for an individual song, playlist or cue sheet.
+
+Double-click a song to start. Double-click an album or artist to open it. Click the count to reverse sorting. Use the header to return. Right-click a row to append it to the queue or change queue order. A new selection outside Queue starts a new queue.
 
 In **Tracks**, **Albums** or **Artists**, choose **Select**, mark the rows and click **Remove**. For one item, right-click it and choose **Remove from library**. The confirmation leaves **Also remove from queue** unchecked by default. Check it to remove every matching queue entry, including duplicates. If a matching track is playing, it finishes before playback advances to the next remaining track. A paused track waits for you to resume. Compatible consecutive tracks share the same audio stream during edits. Allow time for the next file to load before the transition. Audio already sent to Windows cannot be recalled. Music files stay on disk. Watched folders remember removed paths. Use **Undo** to bring back the last batch, add an individual file again, or open **Settings → Music library → Restore removed music** to restore all indexed tracks.
 
@@ -44,6 +46,7 @@ Choose Settings → Software updates → Check for updates. The check contacts G
 
 | Keys | Action |
 |---|---|
+| Shift+O | Import a folder once |
 | O / F / S / A | Open file, focus search, settings, Acoustics |
 | Tab / Shift + Tab | Move keyboard focus |
 | Enter / Space | Use the focused control |

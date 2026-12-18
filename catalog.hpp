@@ -62,7 +62,12 @@ struct Catalog {
   HWND target;
   mutex lock;
   condition_variable cv;
-  deque<W> jobs;
+  struct Job {
+    W path;
+    bool once;
+    bool operator==(const Job &) const = default;
+  };
+  deque<Job> jobs;
   thread scanner;
   vector<thread> watchers;
   set<W> roots;
@@ -80,11 +85,12 @@ struct Catalog {
     CloseHandle(quit);
   }
   bool ending() { return WaitForSingleObject(quit, 0) == 0; }
-  void enqueue(W path) {
+  void enqueue(W path, bool once = false) {
     {
       lock_guard guard(lock);
-      if (find(jobs.begin(), jobs.end(), path) == jobs.end())
-        jobs.push_back(path);
+      Job request{std::move(path), once};
+      if (find(jobs.begin(), jobs.end(), request) == jobs.end())
+        jobs.push_back(std::move(request));
     }
     cv.notify_one();
   }
@@ -109,21 +115,36 @@ struct Catalog {
       FindCloseChangeNotification(event);
     });
   }
-  void scan(W path) {
+  void scan(const Job &job) {
+    auto &path = job.path;
     error_code ec;
     auto file = fs::path(path);
     if (!fs::is_directory(file, ec)) {
+      if (job.once)
+        throw 1;
       index(file);
       return;
     }
-    db.sql("INSERT OR IGNORE INTO roots VALUES(?)", {path});
-    watch(path);
-    for (auto &entry : fs::recursive_directory_iterator(
-             file, fs::directory_options::skip_permission_denied, ec)) {
+    if (!job.once) {
+      db.sql("INSERT OR IGNORE INTO roots VALUES(?)", {path});
+      watch(path);
+    }
+    bool incomplete = false;
+    fs::recursive_directory_iterator it(
+        file, fs::directory_options::skip_permission_denied, ec),
+        end;
+    if (ec)
+      throw 1;
+    for (; it != end; it.increment(ec)) {
+      if (ec)
+        incomplete = true;
+      const auto &entry = *it;
       if (ending())
         return;
-      if (!entry.is_regular_file(ec))
+      if (!entry.is_regular_file(ec)) {
+        incomplete |= bool(ec);
         continue;
+      }
       W ext = entry.path().extension().wstring();
       CharLowerBuff(ext.data(), ext.size());
       static const set<W> types{L".mp3",  L".flac", L".wav", L".opus",
@@ -133,8 +154,15 @@ struct Catalog {
         try {
           index(entry.path());
         } catch (...) {
+          incomplete = true;
         }
     }
+    if (ec || (job.once && incomplete))
+      throw 1;
+    // A one-time import only adds or refreshes files. Missing entries are
+    // reconciled exclusively by the watcher for a registered root.
+    if (job.once)
+      return;
     vector<W> gone;
     db.sql("SELECT path FROM songs WHERE substr(path,1,length(?))=?",
            {path + L"\\", path + L"\\"}, [&](auto r) {
@@ -143,6 +171,8 @@ struct Catalog {
            });
     for (auto &p : gone)
       db.sql("DELETE FROM songs WHERE path=?", {p});
+    if (incomplete)
+      throw 1;
   }
   void index(fs::path file) {
     W path = file.wstring(),
@@ -189,7 +219,7 @@ struct Catalog {
     db.sql("SELECT path FROM roots", {}, [&](auto r) { enqueue(r[0]); });
     scanner = thread([this] {
       while (!ending()) {
-        deque<W> batch;
+        deque<Job> batch;
         {
           unique_lock guard(lock);
           cv.wait(guard, [&] { return ending() || !jobs.empty(); });
@@ -197,13 +227,14 @@ struct Catalog {
         }
         if (ending())
           return;
-        bool failed = false;
+        bool failed = false, imported = false;
         try {
           db.sql("BEGIN");
           for (auto &p : batch) {
             if (ending())
               break;
             try {
+              imported |= p.once;
               scan(p);
             } catch (...) {
               failed = true;
@@ -214,7 +245,7 @@ struct Catalog {
           sqlite3_exec(db.db, "ROLLBACK", nullptr, nullptr, nullptr);
           failed = true;
         }
-        PostMessage(target, indexed, failed, 0);
+        PostMessage(target, indexed, failed, imported);
       }
     });
   }

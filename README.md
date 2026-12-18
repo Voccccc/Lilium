@@ -14,6 +14,8 @@ Beta 1 is an **unsigned prerelease**. Extract it into a new folder. If you’re 
 
 Lilium plays FLAC, WAV, ALAC, AIFF, MP3, AAC, Vorbis and Opus. It reads embedded covers and nearby artwork. Online artwork lookup is optional.
 
+**Coming in the next build** · Choose **Add music → Import folder** to add a folder and its subfolders once. Choose **Watch a folder** to keep following changes.
+
 ## Choose your sound
 
 **Shared** is the default. Use it for everyday listening, volume control and effects. In Acoustics → Equalizer, choose [Signature](SIGNATURE.md) to match a headphone profile or Manual EQ to shape the sound yourself. Try Space for stereo separation and Depth for adjustable bass.

@@ -333,19 +333,29 @@ void add(W path) {
     redraw();
   }
 }
-void folder() {
+W importNotice;
+bool folder(bool once) {
   ComPtr<IFileOpenDialog> dialog;
   if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL,
                               IID_PPV_ARGS(&dialog))))
-    return;
-  dialog->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+    return false;
+  if (FAILED(dialog->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM |
+                                FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR)))
+    return false;
+  dialog->SetTitle(once ? L"Import a music folder" : L"Watch a music folder");
+  dialog->SetOkButtonLabel(once ? L"Import folder" : L"Watch folder");
   ComPtr<IShellItem> item;
   PWSTR path;
   if (SUCCEEDED(dialog->Show(win)) && SUCCEEDED(dialog->GetResult(&item)) &&
       SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
-    add(path);
+    W selectedFolder(path);
     CoTaskMemFree(path);
+    catalog.enqueue(std::move(selectedFolder), once);
+    notice = L"Indexing music…";
+    redraw();
+    return true;
   }
+  return false;
 }
 #include "panels.hpp"
 struct Hit {
@@ -869,7 +879,7 @@ void paint(Graphics &g, float w, float h) {
             left - 222 - reserve, 18, ink, false, true);
     } else
       label(L"Lilium", 68, 36, 145, 25, ink, false, true);
-    hit(left - 146, 14, 126, 44, [] { add(picker()); });
+    hit(left - 146, 14, 126, 44, [] { openPanel(View::Import); });
     hits.back().name = L"Add music";
     label(L"＋  Add music", left - 146, 36, 126, 15, accent, true, true);
     W tabs[] = {L"Tracks", L"Albums", L"Artists", L"Queue", L"Playlists"};
@@ -1622,8 +1632,20 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return 0;
   case indexed:
     try {
+      auto before = library.size();
       reload();
       notice = wp ? L"Some paths could not be read" : L"";
+      if (lp) {
+        auto count = library.size() > before ? library.size() - before : 0;
+        importNotice = count
+                           ? to_wstring(count) + (count == 1 ? L" track added"
+                                                             : L" tracks added")
+                           : L"No new tracks found";
+        if (wp)
+          importNotice += L" · Some files couldn’t be read";
+        notice = importNotice;
+        SetTimer(win, 14, 4500, nullptr);
+      }
     } catch (...) {
       notice = L"Index error";
     }
@@ -2141,12 +2163,24 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (wp == 'F')
       SetFocus(searchBox);
-    if (wp == 'O')
-      add(picker());
+    if (wp == 'O') {
+      if (GetKeyState(VK_SHIFT) & 0x8000)
+        importFolder(true);
+      else
+        add(picker());
+    }
     if (wp == 'S')
       settings();
     return 0;
   case WM_TIMER: {
+    if (wp == 14) {
+      KillTimer(win, 14);
+      if (notice == importNotice) {
+        notice.clear();
+        redraw();
+      }
+      return 0;
+    }
     if (wp == 13) {
       if (phones.began < 0 || secondsNow() >= phones.began + .32 ||
           panel != View::Equalizer || IsIconic(win)) {
@@ -2804,6 +2838,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
         return 18;
     if (bmp.Save(L"preview.png", &png, nullptr) != Ok)
       return 1;
+    panel=View::Import;
+    {Graphics g(&bmp);paint(g,1040,700);}
+    if (bmp.Save(L"import.png", &png, nullptr) != Ok)return 144;
     effects.depth = true;
     effects.graphic = true;
     effects.bands = profiles[1];
@@ -3078,6 +3115,22 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       auto render = [&] { paint(graphics, 1040, 700); };
       RECT client;
       GetClientRect(win, &client);
+      render();
+      auto addButton = find_if(hits.begin(), hits.end(),
+                               [](auto &h) { return h.name == L"Add music"; });
+      if (addButton == hits.end())
+        return 145;
+      auto open = addButton->fn;
+      open(.5f);
+      render();
+      if (panel != View::Import || entries.size() != 3 ||
+          entries[0].name != L"Import folder" ||
+          entries[2].name != L"Watch a folder")
+        return 146;
+      backPanel();
+      render();
+      if (panel != View::Library)
+        return 147;
       // Exercise the caption refresh paths without showing a test window.
       for (auto title : {L"Track change", L"Lilium"}) {
         SetWindowTextW(win, title);
