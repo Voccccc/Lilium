@@ -2048,8 +2048,10 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (!active)
       return 0;
     const bool ended = player.finished;
-    if (ended && player.outputLost) {
-      interruptOutput(outputHint);
+    if (ended && (player.outputLost || (!player.ready && !player.error.empty()))) {
+      // Retrying an unavailable or busy device must not discard the saved
+      // position, including on a track that was removed while playing.
+      interruptOutput(player.outputLost ? outputHint : player.error.c_str());
       return 0;
     }
     syncPlayingTrack();

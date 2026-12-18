@@ -212,6 +212,15 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
       SendMessage(win, WM_TIMER, 1, 0);
       if (active || resumeMs != saved || notice != outputHint)
         return 34;
+      // Simulate an endpoint rejecting Initialize after a retry. The
+      // failed worker above has been joined by interruptOutput.
+      active = true;
+      resumeMs = 0;
+      player.outputLost = false;
+      player.error = L"Output is in use by another application";
+      SendMessage(win, WM_TIMER, 1, 0);
+      if (active || resumeMs != saved || notice != player.error)
+        return 36;
       device = output;
       toggle();
       if (!waitForProgress(saved) || current != 0)
