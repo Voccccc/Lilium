@@ -68,6 +68,7 @@ void restore() {
                  g,
                  0};
   }
+  effects.space = val(L"space") != 0;
   effects.graphic = val(L"graphic") != 0;
   effects.depthAmount =
       options.contains(L"depthAmount") ? clamp(val(L"depthAmount"), 0, 10) : 5;
@@ -100,6 +101,7 @@ void persist() {
                                    8 * s.balance + 16 * s.eq + 32 * s.replay) +
                         L" " + to_wstring(s.frequency) + L" " +
                         to_wstring(s.q) + L" " + to_wstring(s.gain);
+  options[L"space"] = to_wstring(s.space);
   options[L"graphic"] = to_wstring(s.graphic);
   options[L"depthAmount"] = to_wstring(int(s.depthAmount));
   for (int i = 0; i < 10; i++)

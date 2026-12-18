@@ -14,7 +14,8 @@ inline double cpuTime() {
   };
   return secs(c) + secs(d);
 }
-inline int benchmark(ULONGLONG start, bool soak = false, W output = {}) {
+inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
+                     bool spaceLibrary = false) {
   ofstream log(player.visualize ? "vector-benchmark.txt"
                : soak           ? "soak.txt"
                                 : "measurements.txt");
@@ -104,6 +105,7 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {}) {
     effects.depth = true;
     effects.depthAmount = 7;
     effects.graphic = true;
+    effects.space = true;
     effects.bands = profiles[2];
     persist();
     // Fail the third replacement row after the old queue and settings have
@@ -130,18 +132,37 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {}) {
     if (device != output || queueList.size() != 4 || current != 0 ||
         player.volume != 0 || queueList.path(0) != firstPath)
       return 3;
-    if (!effects.graphic || !effects.depth || effects.depthAmount != 7 ||
-        effects.bands != profiles[2])
+    if (!effects.space || !effects.graphic || !effects.depth ||
+        effects.depthAmount != 7 || effects.bands != profiles[2])
       return 9;
     persist();
     log << "Session rollback and retry passed" << endl;
     effects = {};
+    effects.space = spaceLibrary;
+    auto loadLargeLibrary = [&] {
+      catalog.db.sql(
+          "WITH RECURSIVE tracks(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM "
+          "tracks WHERE i<100000) INSERT INTO songs SELECT 'D:/Music/Artist "
+          "'||(i%300)||'/Album '||(i%15000)||'/Track '||i||'.flac','Title "
+          "'||i,'Artist '||(i%300),'Album '||(i%15000),240000,0 FROM tracks");
+      catalog.db.sql("PRAGMA wal_checkpoint(TRUNCATE)");
+      auto timer = chrono::steady_clock::now();
+      reload();
+      log << "Disk-backed load + sort ms "
+          << chrono::duration<double, milli>(chrono::steady_clock::now() -
+                                             timer)
+                 .count()
+          << " songs " << library.size() << " working set KiB " << memoryKB()
+          << endl;
+    };
+    if (spaceLibrary)
+      loadLargeLibrary();
     vector<W> next(soak ? 0 : 5, now().path);
     active = true;
     auto begin = GetTickCount64();
     double cpu = cpuTime();
     player.play(soak ? L"minute.flac" : now().path, device, false, 0, 0, 0,
-                next);
+                next, effects);
     size_t peak = 0;
     Bitmap display(1040, 700);
     {
@@ -187,22 +208,14 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {}) {
     if (soak) {
       if (!player.error.empty() || player.position != 60000)
         return 7;
-      catalog.db.sql(
-          "WITH RECURSIVE tracks(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM "
-          "tracks WHERE i<100000) INSERT INTO songs SELECT 'D:/Music/Artist "
-          "'||(i%300)||'/Album '||(i%15000)||'/Track '||i||'.flac','Title "
-          "'||i,'Artist '||(i%300),'Album '||(i%15000),240000,0 FROM tracks");
-      catalog.db.sql("PRAGMA wal_checkpoint(TRUNCATE)");
-      auto timer = chrono::steady_clock::now();
-      reload();
-      log << "Disk-backed load + sort ms "
-          << chrono::duration<double, milli>(chrono::steady_clock::now() -
-                                             timer)
-                 .count()
-          << " songs " << library.size() << " working set KiB " << memoryKB()
-          << endl;
+      if (spaceLibrary) {
+        if (!(player.live.mask() & 32) || player.drops)
+          return 23;
+        log << "Space enabled during large-library playback" << endl;
+      } else
+        loadLargeLibrary();
       query = L"artist 24";
-      timer = chrono::steady_clock::now();
+      auto timer = chrono::steady_clock::now();
       filterRows();
       log << "Filter ms "
           << chrono::duration<double, milli>(chrono::steady_clock::now() -

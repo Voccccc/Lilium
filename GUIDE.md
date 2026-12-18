@@ -20,6 +20,8 @@ The player stores the index, preferences and queue under %LOCALAPPDATA%\Lilium. 
 
 Open **Acoustics** beside Volume. Try **Warm**, **Vocals** or **Bright** in Equalizer. **Flat** resets the ten faders. Drag a fader or focus it with Tab and use the arrow keys for 1 dB steps. Listen while dragging and double-click a band to reset it. The switch bypasses the graphic EQ and keeps your settings. Advanced opens a separate parametric band with frequency, gain and width controls.
 
+For headphones, try **Acoustics → Space** in Shared mode. It gently adjusts stereo detail according to the recording. A mono voice or a very wide recording may sound unchanged. Space starts off. Your preference is saved and Pure bypasses it. [How Space works](SPACE.md)
+
 Turn on **Depth** to reveal the bass slider. Start at 5 and adjust from 0 to 10. The two channels share overload protection. Clarity adds vocal presence, Restore synthesizes high frequencies, Balance gently levels playback and ReplayGain reads track gain tags. These effects default to off. Pure bypasses all of them. Switching Restore or ReplayGain can briefly interrupt playback.
 
 ## Updates

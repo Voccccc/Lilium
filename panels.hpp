@@ -332,6 +332,7 @@ W buildOptions() {
             effects.depthAmount = 5;
             applyTone();
           });
+    flag(L"Space", L"Open up stereo detail on headphones", &effects.space);
     flag(L"Balance", L"Smooth out changes in loudness", &effects.balance);
     flag(L"ReplayGain", L"Use the level stored in each track", &effects.replay);
     go(L"Equalizer", L"10 bands and listening presets", View::Equalizer);

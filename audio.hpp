@@ -290,6 +290,8 @@ struct Player {
         detail += L" · Parametric EQ";
       if (active & 16)
         detail += L" · Graphic EQ";
+      if (active & 32)
+        detail += L" · Space";
     }
     return detail;
   }

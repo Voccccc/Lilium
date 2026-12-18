@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "dsp.hpp"
+#include "space.hpp"
 #include <array>
 #include <atomic>
 #include <optional>
@@ -16,6 +17,9 @@ class Live {
   std::array<std::optional<Slot>, 8> slots;
   std::atomic<unsigned> read{0}, write{0};
   std::atomic<int> enabled{0};
+  Space spatial;
+  std::atomic<bool> spaceOn{false};
+  Settings queued{};
   int rate = 0, fade = 0, span = 0;
   std::optional<Processor> current;
   std::array<float, 512> tmp{};
@@ -29,6 +33,10 @@ class Live {
 public:
   void start(int hz, Settings s) {
     rate = hz;
+    spatial.start(hz);
+    spaceOn = s.space;
+    s.space = false;
+    queued = s;
     span = std::max(1, hz / 50);
     fade = 0;
     read = write = 0;
@@ -36,16 +44,31 @@ public:
     current = p.filter;
     enabled = p.mask;
   }
-  int mask() const { return enabled.load(); }
+  int mask() const { return enabled.load() | (spaceOn.load() ? 32 : 0); }
   bool change(Settings s) {
+    // Keep spatial history independent of the tone-filter crossfades.
+    bool requested = s.space;
+    s.space = false;
+    if (s == queued) {
+      spaceOn = requested;
+      return true;
+    }
     unsigned i = write.load();
     if (i - read.load() >= slots.size())
       return false;
     slots[i % slots.size()] = make(s);
+    queued = s;
+    spaceOn = requested;
     write = i + 1;
     return true;
   }
   void process(float *pcm, int frames) noexcept {
+    tone(pcm, frames);
+    spatial.process(pcm, frames, spaceOn.load());
+  }
+
+private:
+  void tone(float *pcm, int frames) noexcept {
     auto i = read.load();
     if (i == write.load()) {
       current->process(pcm, frames);

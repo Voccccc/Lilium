@@ -449,3 +449,37 @@ The user connected a single ¼-inch TS cable from a rear line output to front li
 | R | 24-bit | 0.907761 | 0.89755 | −80.12 dBFS |
 
 All four adjusted runs met the 0.85 minimum correlation criterion in each 100 ms window, without clipping, reported playback drops or flagged capture discontinuities. This identifies the intended channel on each physical line output. The two channels used distinct signals and were measured separately. The peaks are not calibrated channel balance measurements. This test does not measure distortion or establish sample equality through analogue conversion.
+
+## Space · recording comparison
+
+A local Release build processed nine [librosa example recordings](https://github.com/librosa/data/tree/main/audio) in high-quality Ogg format plus a user-supplied stereo dance track. FFmpeg decoded up to 20 seconds at 44.1 kHz stereo float. Excerpts started at 5 seconds except the dance track at 90 seconds and the short trumpet and mono speech examples at zero. The recordings and blind test stimulus files are excluded from the source and portable packages.
+
+| Excerpt | Input side energy share | Space side change, dB | Unmatched loudness change, LU |
+| --- | ---: | ---: | ---: |
+| Sweet Waltz | 13.04% | +0.458 | +0.07 |
+| Speech 198-209-0000 | 0% | unchanged | 0.00 |
+| Pistachio Ice Cream | 39.79% | +0.045 | +0.02 |
+| Choice, drum and bass | 0.36% | +0.064 | 0.00 |
+| Dance track | 12.55% | +0.464 | +0.09 |
+| Hungarian Dance No. 5 | 15.64% | +0.599 | +0.11 |
+| Let's Go Fishin' | 13.41% | +0.063 | +0.01 |
+| Dance of the Sugar Plum Fairy | 25.36% | +0.135 | +0.04 |
+| Vibe Ace | 22.19% | +0.027 | +0.01 |
+| Solo trumpet | 1.42% | +0.226 | 0.00 |
+
+A constant 1.2× side multiplier raised side energy by 1.584 dB for every non-mono excerpt and raised overall RMS by up to 0.701 dB. Low-band crossfeed reduced low-passed side energy by 0.79–1.90 dB on the stereo excerpts. Space changed overall RMS by at most 0.100 dB, with a maximum absolute mono fold-down difference of 1.5 × 10⁻⁸ full scale. The largest measured Space true peak was −0.85 dBTP. This sample of recordings cannot establish safety for every source. Five synthetic rates from 8 to 192 kHz tested channel and block invariance, panned and mono tones, impulses, wide material and near-ceiling behavior. At 44.1 kHz the two-tone test changed side energy by 0.0118 dB around 55 Hz and 1.621 dB around 780 Hz.
+
+FFmpeg loudnorm input statistics were measured before and after constant level trims targeting the quieter member of each pair or −20 LUFS, whichever was quieter, with true-peak headroom. The largest remeasured within-pair difference was 0.01 LU. A muted browser smoke test loaded all ten local pairs and checked switching and scoring. This was an objective comparison and playback check. No listener preference, transparency or externalization has been established. See [listening protocol](SPACE.md#listening-protocol).
+
+## Space · performance and bypass
+
+The targets are less than 50,000,000 bytes working set and less than 1% total CPU on the established system. These measurements use a Release build, muted Shared playback, ordinary progress display, hidden window and eight logical processors. Peak working set was sampled every 200 ms. Playback CPU excludes startup and indexing.
+
+| 60-second Vibe Ace FLAC | Mean CPU | Sampled playback peak | Starvation observations |
+| --- | ---: | ---: | ---: |
+| Space, four tracks | 0.0483% | 25,168 KiB | 0 |
+| Space, 100,004 tracks loaded before playback | 0.0324% | 36,064 KiB | 0 |
+
+The CPU difference between these individual runs is too small for a scaling conclusion. Native idle at 1309 × 917 with 100,004 tracks measured 38,276 KiB in a separate run. Vector, visible compositor overhead and simultaneous effects are outside these figures.
+
+The Scarlett at 44.1 kHz accepted 16-bit and 24-bit Pure. With Space requested together with other effects, each two-track sample comparison matched 220,774 content frames before WASAPI submission. Pure refused unsupported formats. This bypass test did not repeat the earlier physical loopback measurement.

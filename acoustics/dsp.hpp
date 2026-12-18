@@ -15,6 +15,8 @@ struct Settings {
   float depthAmount = 5;
   bool graphic = false;
   std::array<float, 10> bands{};
+  bool space = false;
+  bool operator==(const Settings &) const = default;
 };
 
 class Processor {

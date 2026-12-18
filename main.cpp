@@ -2175,6 +2175,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   SendMessage(win, WM_SIZE, 0, 0);
   if (W(args) == L"--soak")
     return benchmark(began, true);
+  if (W(args) == L"--soak-space")
+    return benchmark(began, true, {}, true);
 #ifdef LILIUM_PACKET_TEST
   W command(args), prefix = L"--edit-check-device ";
   if (command != L"--edit-check" &&
@@ -2713,7 +2715,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       render();
       SendMessage(win, WM_KEYDOWN, 'A', 0);
       render();
-      if (panel != View::Sound || entries.size() != 6 ||
+      if (panel != View::Sound || entries.size() != 7 ||
           IsWindowVisible(searchBox))
         return 20;
       auto index = find_if(hits.begin(), hits.end(), [](const auto &h) {
@@ -2731,7 +2733,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
         return 31;
       effects.depth = before;
       render();
-      invokeOption(5);
+      if (entries[3].name != L"Space" || effects.space)
+        return 95;
+      invokeOption(3);
+      if (!effects.space)
+        return 96;
+      invokeOption(3);
+      invokeOption(6);
       render();
       if (panel != View::Equalizer)
         return 23;

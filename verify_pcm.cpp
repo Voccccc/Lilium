@@ -90,6 +90,7 @@ int wmain(int argc, wchar_t **argv) {
         p.observed.resize(raw.size() + hz * stride, 0xcd);
         acoustics::Settings fx{true, true, true, true, true, true};
         fx.graphic = true;
+        fx.space = true;
         fx.bands.fill(12);
         fx.depthAmount = 10;
         fx.gain = 12;

@@ -1,5 +1,7 @@
 # Lilium Acoustics research record
 
+[Space](SPACE.md) documents the adaptive headphone processing, its scientific rationale, comparison tools and listening protocol.
+
 An isolated research agent reviewed the [DSEE_HX_RE research reference](https://github.com/x1aoqv/DSEE_HX_RE#license--许可说明). No redistribution grant was established. No reference files, code, coefficients or proprietary binaries were supplied to the separate implementation context. Its workspace is restricted by instruction to the acoustics directory. This is procedural separation within one project, without a separate machine or filesystem sandbox. No Xperia binary analysis was needed to set these behavioral goals.
 
 ## Reviewed behavioral specification

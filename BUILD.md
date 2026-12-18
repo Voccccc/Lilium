@@ -32,6 +32,10 @@ With an explicit endpoint, a Pure format rejected before the first case is liste
 
 For the muted regression suite, use `./regression.ps1 -PlaybackID $id` with the same ID. Both the device test and the integration benchmark use this output. Omitting the parameter keeps the Windows default.
 
+## Space benchmark
+
+Run `Lilium.exe --soak-space` in an isolated working folder with the four regression files (test.wav, test.flac, test.aiff and test.m4a) and a 60-second stereo minute.flac. It builds a fresh 100,004-track index before playback and uses the default output with player volume at zero. It checks the Space processing flag, drop counter and final position. The baseline `--soak` still loads the large index after playback with processing disabled. See [Space](SPACE.md) for offline comparisons.
+
 ## Scarlett Solo return test
 
 Build the optional diagnostic with `cmake --build build --target scarlett_test`. Run `./build/scarlett_test.exe --self-test` for synthetic comparisons without audio hardware. The diagnostic stays out of the portable player. It expects the English Focusrite endpoint names and stereo 44.1 kHz. Use the last component of each AudioEndpoint instance ID, including the braces. Enumerate inputs as well as outputs by omitting the playback filter above.

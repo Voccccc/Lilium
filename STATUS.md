@@ -2,6 +2,12 @@
 
 Windows x64 release configuration, local testing build. Distribution and hardware sign-off remain open. The numbered commits describe implemented work. See [benchmarks](BENCHMARKS.md) for individual measurements and [Acoustics](ACOUSTICS.md) for provenance and validation limits.
 
+## Local preview after Alpha 6
+
+Graphic EQ presets animate with the shared frame clock. [Space](SPACE.md) is an optional headphone control in Shared mode. Objective tests and matched listening materials are available. Human preference and comfort remain unverified.
+
+Before Beta 1, prioritize profile upgrade and disk-full recovery, USB and Bluetooth reconnection, sleep and resume, and clean Windows 10 and 11 tests including mixed display scaling and keyboard access. Review notices, distribution rights, signed update behavior and the public publisher identity before distribution.
+
 ## Scarlett Solo 4th Gen testing
 
 Pure playback passed the Solo's internal digital loopback comparison at 44.1 kHz with 16-bit and 24-bit stereo, including a gapless file transition. This covers the digital return path. Separate cable tests identified the expected left and right signals at both bit depths on the physical line outputs. These are continuity checks only. Pure now starts each new stream with two silent device buffers and allows queued samples to finish before the stream closes. Compatible tracks sharing the stream incur no extra wait between them.
