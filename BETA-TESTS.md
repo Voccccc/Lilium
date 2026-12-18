@@ -2,7 +2,15 @@
 
 Use a copy of the portable preview. Keep the earlier release and back up your profile before testing with real music. Record the build hash, Windows version, result and any unexpected behavior. Omit personal paths, hardware serial numbers and account details from reports.
 
-## Candidate scope
+## Beta 2 verification on Windows 10 build 19044
+
+Portable ZIP SHA-256 `ba050d7783127f167b5eb83788ac7b89610d3f1d24de9809ffb59701b0648539` (unsigned).
+
+- All ten Release tests and the muted regression suite passed. The 6.125-second playback sample used 0.45% CPU across eight logical processors with five transitions and zero starvation observations. The separate idle run used 38,688 KiB for 100,004 tracks at 1309 × 917. These are individual measurements.
+- The new updater found, downloaded and installed the pinned public Beta 1 package in isolation using a simulated Alpha 6 version. Local package tests covered hash rejection, staged version, installation, rollback and preservation of adjacent files. A test executable stood in for the window during the restart handoff. The interactive restart with a real profile remains untested.
+- Seeded profiles from Alpha 5, Alpha 6 and both Beta 1 archives survived migration and reopening. The portable checks passed under PowerShell 5.1 and 7. The verifier rejected a wrong checksum and rejected the unsigned build when a signature was required.
+
+## Beta 1 verification history
 
 Beta 1 is unsigned by decision. The stable channel excludes prereleases. Code signing, publisher authentication and an end-to-end signed update are separate future work.
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Node 24, run from the project root with the original Alpha 5 or 6 portable ZIP.
+// Node 24, run from the project root with a pinned alpha or Beta 1 portable ZIP.
 const {DatabaseSync}=require('node:sqlite');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'), path=require('node:path');
@@ -8,9 +8,11 @@ const zip=process.argv[2] || 'out/alpha5/Lilium-win64.zip';
 const digest=require('node:crypto').createHash('sha256').update(fs.readFileSync(zip)).digest('hex');
 const version=new Map([
   ['4e8d5ed4b45160026ebb9757a3497717235cd14d761fb2db0ac7395bf73c721f',5],
-  ['6066638a184c9a38b44e9827fa51e127a06de8405439884b855ec999e2df0bbb',6]
+  ['6066638a184c9a38b44e9827fa51e127a06de8405439884b855ec999e2df0bbb',6],
+  ['64712d709790dafe80e2404663ab998d80d7ed2c6b2e1a98b14733e365b95eda','Beta 1'],
+  ['5a8e1c0d5f7a989c1f2e7a305fdb4447c6637d9e5299e4ac0ed22232cf32c9ba','Beta 1 refresh']
 ]).get(digest);
-assert.ok(version,'Unrecognized alpha archive');
+assert.ok(version,'Unrecognized upgrade archive');
 const root=fs.mkdtempSync(path.resolve('build/upgrade-'));
 const old=path.join(root,'original'), copy=path.join(root,'copy');
 fs.mkdirSync(old);
@@ -59,7 +61,7 @@ assert.equal(baseline.options.volume,'37');
 assert.equal(baseline.options.position,'1234');
 assert.equal(baseline.options.band2,'-5');
 assert.equal(baseline.queue.length,3);
-assert.equal(baseline.options.space,undefined);
+assert.equal(baseline.options.space,typeof version==='number'?undefined:'0');
 baseline.options.space='0';
 baseline.options.restartFirst='1';
 fs.cpSync(old,copy,{recursive:true});
@@ -67,4 +69,4 @@ for(let pass=0;pass<2;pass++){
   launch(copy,path.resolve('build/Lilium.exe'));
   assert.deepEqual(snapshot(copy),baseline);
 }
-console.log('Alpha '+version+' upgrade and reopen passed');
+console.log((typeof version==='number'?'Alpha ':'')+version+' upgrade and reopen passed');

@@ -2,9 +2,9 @@
 
 A lightweight, native music player for Windows 10 and 11 (x64). Browse your local collection, play albums and tune the sound without an account or an internet connection.
 
-[**Download Lilium 1.0 Beta 1 for Windows x64**](https://github.com/Voccccc/Lilium/releases/download/v1.0.0-beta.1/Lilium-win64.zip) · [Release notes](https://github.com/Voccccc/Lilium/releases/tag/v1.0.0-beta.1) · [Checksums](https://github.com/Voccccc/Lilium/releases/download/v1.0.0-beta.1/SHA256SUMS.txt) · [Build from source](BUILD.md)
+[**Download Lilium 1.0 Beta 2 for Windows x64**](https://github.com/Voccccc/Lilium/releases/download/v1.0.0-beta.2/Lilium-win64.zip) · [Release notes](https://github.com/Voccccc/Lilium/releases/tag/v1.0.0-beta.2) · [Checksums](https://github.com/Voccccc/Lilium/releases/download/v1.0.0-beta.2/SHA256SUMS.txt) · [Build from source](BUILD.md)
 
-Beta 1 is an **unsigned prerelease**. Extract it into a new folder. If you’re upgrading from an alpha, close Lilium and back up `%LOCALAPPDATA%\Lilium` first. The in-app updater checks stable releases only.
+Beta 2 is an **unsigned prerelease**. If you use an alpha or either Beta 1 build, download Beta 2 manually once. Close Lilium, back up `%LOCALAPPDATA%\Lilium` and extract the ZIP into a new folder. Your library, queue and settings carry over.
 
 ## Start listening
 
@@ -14,7 +14,7 @@ Beta 1 is an **unsigned prerelease**. Extract it into a new folder. If you’re 
 
 Lilium plays FLAC, WAV, ALAC, AIFF, MP3, AAC, Vorbis and Opus. It reads embedded covers and nearby artwork. Online artwork lookup is optional.
 
-Already using Beta 1? If **Add music** opens a file picker directly, download the refreshed ZIP above and extract it into a new folder. The version number is unchanged.
+**Future updates** are available through **Settings → Software updates → Check for updates**. Beta 2 looks for newer betas and stable releases on request. Stable builds only offer stable releases. You choose when to download and restart.
 
 ## Choose your sound
 

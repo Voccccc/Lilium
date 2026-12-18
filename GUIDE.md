@@ -40,7 +40,7 @@ Turn on **Depth** to reveal the bass slider. Start at 5 and adjust from 0 to 10.
 
 ## Updates
 
-Choose Settings → Software updates → Check for updates. The check contacts GitHub only when requested. If a newer stable version is available, select Download update. Choose Restart and update when ready to stop playback. Allow write access to the extracted player folder. Previous files are kept under `.lilium-{GUID}/previous` inside that folder. Preferences and library data stay in the Windows user profile.
+Choose Settings → Software updates → Check for updates. The check contacts GitHub only when requested. Beta 2 and later betas look for newer betas and stable releases. Stable builds only offer stable releases. Users of older builds need to download Beta 2 manually once. If an update is available, select Download update. Choose Restart and update when ready to stop playback. Allow write access to the extracted player folder. Previous files are kept under `.lilium-{GUID}/previous` inside that folder. Preferences and library data stay in the Windows user profile.
 
 ## Keyboard
 

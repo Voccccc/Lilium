@@ -11,49 +11,93 @@ constexpr wchar_t current[] = L"v" LILIUM_VERSION;
 constexpr wchar_t repository[] = L"/repos/Voccccc/Lilium/releases";
 constexpr wchar_t asset[] = L"Lilium-win64.zip";
 constexpr size_t limit = 32 * 1024 * 1024;
-using Version = array<int, 3>;
+// Core version, maturity (alpha < beta < stable), numeric preview number.
+using Version = array<int, 5>;
 inline Version version(const W &tag) {
   Version v{};
   size_t i = 1;
   if (tag.empty() || tag[0] != L'v')
     throw 1;
-  for (int j = 0; j < 3; j++) {
+  auto number = [&]() {
+    int n = 0;
     size_t start = i;
     while (i < tag.size() && tag[i] >= L'0' && tag[i] <= L'9') {
       if (i - start >= 6)
         throw 1;
-      v[j] = 10 * v[j] + (tag[i++] - L'0');
+      n = 10 * n + (tag[i++] - L'0');
     }
     if (i == start || (i - start > 1 && tag[start] == L'0'))
       throw 1;
+    return n;
+  };
+  for (int j = 0; j < 3; j++) {
+    v[j] = number();
     if (j < 2 && (i >= tag.size() || tag[i++] != L'.'))
       throw 1;
   }
-  if (i != tag.size())
-    throw 1;
+  v[3] = 2;
+  if (i < tag.size()) {
+    if (tag.compare(i, 7, L"-alpha.") == 0) {
+      v[3] = 0;
+      i += 7;
+    } else if (tag.compare(i, 6, L"-beta.") == 0) {
+      v[3] = 1;
+      i += 6;
+    } else {
+      throw 1;
+    }
+    v[4] = number();
+    if (!v[4] || i != tag.size())
+      throw 1;
+  }
   return v;
-}
-inline bool newer(const W &tag) {
-  W installed = current;
-  auto suffix = installed.find(L'-');
-  auto base = version(installed.substr(0, suffix));
-  auto remote = version(tag);
-  return remote > base || (remote == base && suffix != W::npos);
 }
 struct Release {
   W tag, digest;
   size_t bytes = 0;
 };
-inline Release parse(W json) {
+struct Feed {
+  Version installed, best{};
+  W json, tag;
+  explicit Feed(const W &local) : installed(version(local)) {}
+  int page(const W &data) {
+    Database db;
+    db.open(L":memory:");
+    int count = -1;
+    db.sql("SELECT json_array_length(?1) WHERE json_type(?1)='array'",
+           {data}, [&](auto row) { count = stoi(row[0]); });
+    if (count < 0)
+      throw 1;
+    db.sql("SELECT value,json_extract(value,'$.tag_name'),"
+           "json_type(value,'$.prerelease') FROM json_each(?1) "
+           "WHERE type='object' AND json_type(value,'$.draft')='false' "
+           "AND json_type(value,'$.tag_name')='text'", {data}, [&](auto row) {
+      Version v;
+      try {
+        v = version(row[1]);
+      } catch (int) {
+        return;
+      }
+      if (v[3] < installed[3] || v < best ||
+          row[2] != (v[3] == 2 ? L"false" : L"true"))
+        return;
+      best = v;
+      json = row[0];
+      tag = row[1];
+    });
+    return count;
+  }
+};
+// Never fall back to an older download when the newest package is invalid.
+inline Release packageFor(const Feed &feed) {
+  if (feed.tag.empty())
+    throw 1;
+  Release r{feed.tag, L"", 0};
+  if (feed.best <= feed.installed)
+    return r;
   Database db;
   db.open(L":memory:");
-  Release r;
-  db.sql("SELECT json_extract(?1,'$.tag_name') WHERE "
-         "json_type(?1,'$.draft')='false' AND "
-         "json_type(?1,'$.prerelease')='false'",
-         {json}, [&](auto row) { r.tag = row[0]; });
-  if (!newer(r.tag))
-    return r;
+  const W &json = feed.json;
   int count = 0;
   db.sql("SELECT json_extract(value,'$.digest'),json_extract(value,'$.size') "
          "FROM json_each(?1,'$.assets') WHERE json_extract(value,'$.name')=?2 "
@@ -258,35 +302,36 @@ inline thread job;
 inline bool busy() {
   return ui.state == State::Checking || ui.state == State::Downloading;
 }
-inline Result lookup() {
+inline Result lookup(const W &installed = current) {
   try {
-    DWORD status = 0;
-    auto data =
-        fetch(L"api.github.com", W(repository) + L"/latest", 2000000, &status);
-    if (status == 404) {
-      auto list = fetch(L"api.github.com", W(repository) + L"?per_page=1",
-                        2000000, &status);
-      if (status == 200 && !list.empty() && list.front() == '[')
-        return {State::Empty};
+    Feed feed(installed);
+    for (int page = 1; page <= 30; ++page) {
+      auto data = fetch(L"api.github.com", W(repository) +
+                        L"?per_page=30&page=" + to_wstring(page), 4000000);
+      if (data.empty())
+        return {State::Offline};
+      if (feed.page(wide(string(data.begin(), data.end()))) < 30) {
+        if (feed.tag.empty())
+          return {State::Empty};
+        auto r = packageFor(feed);
+        return {r.bytes ? State::Available : State::Current, r};
+      }
     }
-    if (data.empty())
-      return {State::Offline};
-    auto r = parse(wide(string(data.begin(), data.end())));
-    return {newer(r.tag) ? State::Available : State::Current, r};
+    return {State::Offline};
   } catch (int error) {
     return {error == 2 ? State::Missing : State::Offline};
   } catch (...) {
     return {State::Offline};
   }
 }
-inline Result download(Release r) {
+inline Result download(Release r, const fs::path &root = folder()) {
   try {
     auto data = fetch(
         L"github.com",
         L"/Voccccc/Lilium/releases/download/" + r.tag + L"/" + asset, r.bytes);
     if (data.empty())
       return {State::Failed};
-    return {State::Ready, r, stage(folder(), r, data)};
+    return {State::Ready, r, stage(root, r, data)};
   } catch (int error) {
     return {error == 3 ? State::Corrupt : State::Failed};
   } catch (...) {
@@ -339,9 +384,9 @@ inline Copy copy() {
   switch (ui.state) {
   case State::Checking:
     return {L"Checking for updates…",
-            L"Looking for a stable release on GitHub.", L""};
+            L"Checking your release channel on GitHub.", L""};
   case State::Empty:
-    return {L"No releases yet", L"You're using a preview. Check back later.",
+    return {L"No matching releases", L"Check back later.",
             L"Check again"};
   case State::Current:
     return {L"You're up to date", L"You have the latest version of Lilium.",
@@ -372,7 +417,8 @@ inline Copy copy() {
             L"Check your connection or try again later.", L"Try again"};
   default:
     return {L"Keep Lilium up to date",
-            L"Check GitHub for the latest stable version.",
+            version(current)[3] == 2 ? L"Check GitHub for stable releases."
+                                     : L"Check GitHub for previews and stable releases.",
             L"Check for updates"};
   }
 }
