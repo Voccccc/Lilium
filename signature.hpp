@@ -3,20 +3,27 @@
 
 // This ornament follows the switches only. There is no audio tap or meter.
 struct Signature {
-  using Shape = array<float, 7>;
+  using Shape = array<float, 10>;
   Shape from{}, target{};
   double began = -1;
   static constexpr double duration = .38;
   static Shape shape(const acoustics::Settings &s, bool bypass) {
     if (bypass)
       return {};
+    auto &t = s.tuning;
+    auto bend = [&](int k) {
+      return t.enabled() && !t.compare ? float(t.plan.correction[k] / 10) : 0.f;
+    };
     return {float(s.restore),
             float(s.clarity),
             s.depth ? .45f + .055f * s.depthAmount : 0.f,
             float(s.space),
             float(s.balance),
             float(s.replay),
-            float(s.graphic || s.eq)};
+            float(t.enabled() ? t.plan.count && !t.compare : s.graphic || s.eq),
+            bend(10),
+            bend(32),
+            bend(47)};
   }
   Shape sample(double now) const {
     if (began < 0)
@@ -43,7 +50,8 @@ struct Signature {
       settle();
   }
   static float ordinate(float u, float layer, Shape settings) {
-    auto [detail, edge, depth, space, balance, replay, equalizer] = settings;
+    auto [detail, edge, depth, space, balance, replay, equalizer, lows, mids,
+          highs] = settings;
     // Taper to a hairline at both ends, with two offset ridges. Narrower
     // ridges and the etched inner ripples are softened by Balance.
     constexpr float pi = std::numbers::pi_v<float>;
@@ -56,6 +64,8 @@ struct Signature {
     float ribbon = main * (.77f + .19f * depth) + definition * sinf(2 * phase);
     ribbon +=
         detail * .106f * (1 - .45f * balance) * sinf(6 * phase + layer * 1.8f);
+    ribbon += .15f * (lows * (1 - u) * (1 - u) + 2 * mids * u * (1 - u) +
+                      highs * u * u);
     return .93f * envelope *
            (ribbon + .20f * layer * (1 + depth + .43f * replay));
   }

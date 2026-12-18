@@ -293,6 +293,10 @@ struct Player {
         detail += L" · Graphic EQ";
       if (active & 32)
         detail += L" · Space";
+      if (active & 64)
+        detail += L" · Signature";
+      if (active & 128)
+        detail += L" · Signature reference";
     }
     return detail;
   }
@@ -408,6 +412,7 @@ struct Player {
             auto config = fx;
             config.clarity = config.depth = config.balance = config.eq =
                 config.graphic = false;
+            config.tuning = {};
             if (!pure && fx.replay)
               config.replayDb = _wtof(m.tag("REPLAYGAIN_TRACK_GAIN").c_str());
             acoustics::Processor dsp(rate, config);

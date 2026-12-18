@@ -1,6 +1,7 @@
 #include "poem.hpp"
 // SPDX-License-Identifier: GPL-3.0-only
 #include "explain.hpp"
+#include "headphones.hpp"
 #include "signature.hpp"
 #include "updates.hpp"
 enum class View {
@@ -71,6 +72,8 @@ float parameter(int i) {
   return i == 1 ? effects.frequency : i == 2 ? effects.gain : effects.q;
 }
 float normalized(int i) {
+  if (i == 6)
+    return effects.tuning.amount / 100.f;
   if (i == 5)
     return effects.depthAmount / 10;
   if (i >= 10)
@@ -81,6 +84,17 @@ float normalized(int i) {
                   : logf(v / .1f) / logf(200);
 }
 void adjust(int i, float f) {
+  if (i == 6) {
+    auto &t = effects.tuning;
+    int next = int(roundf(f * 100));
+    if (next != t.amount) {
+      t.amount = next;
+      t.compare = false;
+      t.refresh();
+      phones.glide();
+    }
+    return;
+  }
   if (i == 5) {
     effects.depthAmount = roundf(f * 10);
     return;
@@ -123,6 +137,7 @@ void openPanel(View p) {
     soundParent = panel;
   if (p != panel) {
     presetSlide.finish();
+    phones.show(Headphones::Home);
     disclosure.reset();
     signature.settle();
     signature.target = Signature::shape(effects, pure);
@@ -148,6 +163,11 @@ void settings() {
   openPanel(panel == View::Settings ? View::Library : View::Settings);
 }
 void backPanel() {
+  if (panel == View::Equalizer && phones.page != Headphones::Home) {
+    phones.show(Headphones::Home);
+    redraw();
+    return;
+  }
   if (panel == View::Sound) {
     openPanel(soundParent);
     return;
@@ -349,7 +369,11 @@ W buildOptions() {
          Guide::Balance);
     flag(L"ReplayGain", L"Use the level stored in each track", &effects.replay,
          Guide::Replay);
-    go(L"Equalizer", L"10 bands and listening presets", View::Equalizer);
+    go(L"Equalizer",
+       effects.tuning.enabled()
+           ? L"Signature   ·   " + hp::title(effects.tuning.source)
+           : L"Signature and manual EQ",
+       View::Equalizer);
     entries.back().guide = Guide::Equalizer;
     return L"Lilium Acoustics";
   case View::Equalizer:

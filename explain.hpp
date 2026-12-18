@@ -11,6 +11,7 @@ enum class Guide {
   Balance,
   Replay,
   Equalizer,
+  Signature,
   Parametric
 };
 struct Explanation {
@@ -49,9 +50,16 @@ inline Explanation explain(Guide id) {
             L"the song. Quiet and loud parts get the same adjustment.",
             L"Useful for mixed playlists. Untagged tracks get no adjustment. "
             L"Large boosts can clip."};
+  case Guide::Signature:
+    return {L"Signature fits up to eight filters to a measured or estimated "
+            L"tonal profile. It reserves peak space on both sides of A/B. "
+            L"Manual EQ stays saved.",
+            L"Try a target or another model from the same group. Fit and pads "
+            L"matter. EQ cannot copy imaging, distortion or isolation."};
   case Guide::Equalizer:
-    return {L"Ten overlapping bands let you raise or lower parts of the sound "
-            L"by up to 12 dB. Presets move these same controls.",
+    return {L"Choose Signature for headphone correction or Manual EQ to shape "
+            L"the sound "
+            L"with ten bands and presets. Only one tab processes audio.",
             L"Try small cuts for a harsh or boomy sound. Boosts can trigger "
             L"peak protection and lower the overall level."};
   case Guide::Parametric:

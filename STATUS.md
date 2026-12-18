@@ -4,6 +4,8 @@ Windows x64 release configuration, local testing build. Distribution and hardwar
 
 ## Local preview after Alpha 6
 
+[Signature](SIGNATURE.md) shares the Equalizer with Manual EQ. Its offline catalogue separates AutoEq estimates from SBAF measurements. Physical validation on individual headphones and listener preference testing remain open.
+
 Previous restarts a track after three seconds by default. Now Playing scrolls overflowing metadata and respects reduced motion. The Acoustics header responds to settings, with inline explanations available beside the controls.
 
 Graphic EQ presets animate with the shared frame clock. [Space](SPACE.md) is an optional headphone control in Shared mode. Objective tests and matched listening materials are available. One listener reported a subtle soundstage improvement with the second tuning, especially on narrower headphones. The earlier blind scores were discarded due to confusion over X. Controlled preference and long-term comfort remain open.

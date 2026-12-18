@@ -3,6 +3,14 @@
 #include <cstdio>
 int wmain(int argc, wchar_t **argv) {
   try {
+    acoustics::Settings tuned;
+    tuned.tuning.source = acoustics::contour::find(L"Sony WH-1000XM5");
+    tuned.tuning.selected = true;
+    tuned.tuning.refresh();
+    acoustics::Live live;
+    live.start(44100, tuned);
+    if (live.mask() != 64)
+      return 22;
     for (int bits : {16, 24, 32})
       for (int channels : {1, 2}) {
         int block = channels * bits / 8;
@@ -16,7 +24,7 @@ int wmain(int argc, wchar_t **argv) {
           ring[i] = BYTE(i * 17);
         for (int at = 0; at < 31; at++) {
           endpoint::packet(out.data(), ring.data(), 31, at, 31, 32, block, true,
-                           0);
+                           0, &live);
           for (int j = 0; j < 32 * block; j++)
             if (out[j] !=
                 (j >= 31 * block ? 0 : ring[(j + at * block) % ring.size()]))

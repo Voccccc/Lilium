@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include "contour.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -16,6 +17,7 @@ struct Settings {
   bool graphic = false;
   std::array<float, 10> bands{};
   bool space = false;
+  contour::Selection tuning{};
   bool operator==(const Settings &) const = default;
 };
 
@@ -66,6 +68,41 @@ class Processor {
   Filter bass, presence, equalizer, source[2], detector[4], synthesis[4];
   std::array<Filter, 10> graphic;
   int activeBands = 0;
+  double headroom = 1;
+  // Reserve the combined boost at this client rate. Include tone controls
+  // in both halves of A/B. The linked peak follower catches transients.
+  void calibrate(double rate) {
+    const auto &p = s.tuning.plan;
+    if (!p.count)
+      return;
+    double maximum = 0;
+    for (int j = 0; j <= 320; ++j) {
+      double f = 10 * std::pow(rate * .049, j / 320.);
+      double t = contour::tangent(f, rate);
+      auto db = [&](contour::Peak b) {
+        return b.response(
+            t, contour::tangent(std::min(b.frequency, rate * .46), rate));
+      };
+      double tone = 0;
+      if (s.depth)
+        tone += db({75, .55, .9 * std::min(s.depthAmount, 10.f)});
+      if (s.clarity)
+        tone += db({3600, .7, 2.2});
+      double sum = 0;
+      for (int i = 0; i < p.count; i++)
+        if (p.peaks[i].frequency < rate * .46)
+          sum += db(p.peaks[i]);
+      maximum = std::max(maximum, tone + std::max(0., sum));
+    }
+    headroom = std::pow(10., -(maximum + .4) / 20);
+    if (!s.tuning.compare)
+      for (int i = 0; i < p.count; i++) {
+        auto b = p.peaks[i];
+        if (b.frequency < rate * .46)
+          graphic[activeBands++].setup(Kind::peak, rate, b.frequency, b.q,
+                                       b.db);
+      }
+  }
   int peakFrames = 0;
   double previousPeak = 0, windowPeak = 0, protection = 1;
   double replayGain, fast, slow, slew;
@@ -143,6 +180,10 @@ public:
     s.depth = s.depth && s.depthAmount > 0;
     if (s.depth)
       bass.setup(Kind::peak, rate, 75, .55, .9 * std::min(s.depthAmount, 10.f));
+    if (s.tuning.enabled()) {
+      s.graphic = s.eq = false;
+      calibrate(rate);
+    }
     if (s.graphic) {
       constexpr int centers[]{31,   62,   125,  250,  500,
                               1000, 2000, 4000, 8000, 16000};
@@ -166,7 +207,7 @@ public:
 
   void process(float *interleavedStereo, int frames) {
     if (!(s.restore || s.clarity || s.depth || s.balance || s.eq || s.replay ||
-          activeBands))
+          activeBands || headroom != 1))
       return;
     for (int i = 0; i < frames; ++i, interleavedStereo += 2) {
       double v[2]{interleavedStereo[0], interleavedStereo[1]};
@@ -194,9 +235,10 @@ public:
           x = equalizer.run(ch, x);
         for (int j = 0; j < activeBands; ++j)
           x = graphic[j].run(ch, x);
-        x *= trim * replayGain;
+        x *= trim * replayGain * headroom;
       }
-      const double scale = (s.depth || activeBands) ? protect(v[0], v[1]) : 1;
+      const double scale =
+          (s.depth || activeBands || headroom != 1) ? protect(v[0], v[1]) : 1;
       for (int ch = 0; ch < 2; ++ch)
         interleavedStereo[ch] = float(scale * v[ch]);
     }

@@ -15,6 +15,8 @@ W sliderValue(int id) {
     return number(effects.q);
   case 4:
     return to_wstring(player.volume.load()) + L"%";
+  case 6:
+    return to_wstring(effects.tuning.amount) + L"%";
   case 5:
     return number(effects.depthAmount) + L" / 10";
   default:

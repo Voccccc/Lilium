@@ -63,8 +63,8 @@ inline int checkSessionFull() {
 }
 inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
                      bool spaceLibrary = false, bool endurance = false,
-                     bool scroll = false) {
-  ofstream log(scroll ? "scroll-benchmark.txt"
+                     bool scroll = false,bool signatureTest=false) {
+  ofstream log(signatureTest?"signature-benchmark.txt":scroll ? "scroll-benchmark.txt"
                : player.visualize ? "vector-benchmark.txt"
                : soak           ? "soak.txt"
                                 : "measurements.txt");
@@ -156,6 +156,11 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
     effects.graphic = true;
     effects.space = true;
     effects.bands = profiles[2];
+    auto &t=effects.tuning;
+    t.source=hp::find(L"Sony WH-1000XM5");
+    t.goal=hp::find(L"Sennheiser HD 600");
+    t.selected=true;t.amount=63;t.refresh();
+    auto stored=t;
     persist();
     // Fail the third replacement row after the old queue and settings have
     // been overwritten inside the transaction. Verify rollback then retry.
@@ -181,7 +186,7 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
     if (device != output || queueList.size() != 4 || current != 0 ||
         player.volume != 0 || queueList.path(0) != firstPath)
       return 3;
-    if (!effects.space || !effects.graphic || !effects.depth ||
+    if (effects.tuning!=stored || !effects.space || !effects.graphic || !effects.depth ||
         effects.depthAmount != 7 || effects.bands != profiles[2])
       return 9;
     persist();
@@ -252,7 +257,14 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
     };
     if (spaceLibrary)
       loadLargeLibrary();
-    if (scroll) {
+    if(signatureTest){
+      effects.tuning.selected=true;
+      effects.tuning.source=hp::find(L"Sony WH-1000XM5");
+      effects.tuning.refresh();
+      effects.space=effects.clarity=effects.depth=effects.balance=true;
+      panel=View::Equalizer;
+    }
+    if(scroll){
       auto song = now();
       song.title = L"Concerto for Violin and Orchestra in D Major, Op. 35 — I. Allegro moderato";
       song.artist = L"Chamber Orchestra and Soloists";
@@ -309,6 +321,7 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
         Sleep(200);
     }
     double drawSeconds = secondsNow() - drawBegin;
+    if(signatureTest && player.live.mask()!=103){player.cancel();return 39;}
     player.cancel();
     double seconds = (GetTickCount64() - begin) * .001;
     if (player.visualize || scroll)
@@ -324,7 +337,7 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
     if (scroll) {
       CLSID png;
       CLSIDFromString(L"{557CF406-1A04-11D3-9A73-0000F81EF32E}", &png);
-      if (display.Save(L"scroll.png", &png, nullptr) != Ok ||
+      if (display.Save(signatureTest?L"signature-playback.png":L"scroll.png", &png, nullptr) != Ok ||
           player.advance != 5 || !player.error.empty() || player.drops)
         return 38;
       return 0;

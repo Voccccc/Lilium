@@ -25,9 +25,14 @@ class Live {
   std::array<float, 512> tmp{};
   Slot make(Settings settings) const {
     settings.restore = settings.replay = false;
+    if (settings.tuning.enabled())
+      settings.eq = settings.graphic = false;
+    int mode = settings.tuning.enabled() && settings.tuning.plan.count
+                   ? (settings.tuning.compare ? 128 : 64)
+                   : 0;
     return {Processor(rate, settings),
             settings.clarity + 2 * settings.depth + 4 * settings.balance +
-                8 * settings.eq + 16 * settings.graphic};
+                8 * settings.eq + 16 * settings.graphic + mode};
   }
 
 public:

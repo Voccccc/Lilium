@@ -406,6 +406,7 @@ void transport(Graphics &g, float x, float y, bool playing, bool hover) {
     g.FillPolygon(&ink, triangle, 3);
   }
 }
+#include "tuning_view.hpp"
 void paint(Graphics &g, float w, float h) {
   hits.clear();
   g.SetSmoothingMode(SmoothingModeAntiAlias);
@@ -589,86 +590,114 @@ void paint(Graphics &g, float w, float h) {
                View::Equalizer) { // Graphic equalizer shares its hit targets
                                   // with keyboard and MSAA navigation.
       const float margin = left < 460 ? 15 : 28, header = 99;
-      label(pure ? L"Pure mode bypasses these settings." : L"Graphic EQ",
-            margin, header, left - 110, pure ? 14 : 17, ink, false, !pure);
-      auto toggleEq = []() {
-        effects.graphic = !effects.graphic;
-        applyTone();
-      };
-      hit(left - margin - 55, header - 21, 60, 42, toggleEq);
-      hits.back().name = effects.graphic ? L"Equalizer on" : L"Equalizer off";
-      Pen rail(effects.graphic ? accent : sub, 22);
-      rail.SetStartCap(LineCapRound);
-      rail.SetEndCap(LineCapRound);
-      g.DrawLine(&rail, left - margin - 35, header, left - margin - 15, header);
-      SolidBrush thumb(effects.graphic && !light ? bg : white);
-      g.FillEllipse(&thumb, left - margin - (effects.graphic ? 23 : 43),
-                    header - 8, 16.f, 16.f);
-      float cell = (left - 2 * margin) / 4;
-      for (int k = 0; k < 4; k++) {
-        float a = margin + cell * k;
-        bool currentPreset = effects.bands == profiles[k];
-        hit(a, 133, cell, 38, [k] {
-          presetSlide.select(k, secondsNow(), motionAllowed());
+      for (int j = 0; j < 2; j++) {
+        bool selected = effects.tuning.selected == (j == 0);
+        W name = j ? L"Manual EQ" : L"Signature";
+        float bx = margin + j * 110;
+        hit(bx, header - 21, 108, 42, [j] {
+          phones.show(Headphones::Home);
+          auto &t = effects.tuning;
+          if (t.selected != (j == 0))
+            t.compare = false;
+          t.selected = j == 0;
+          if (t.selected)
+            phones.glide();
+          hot = keyboard = -1;
           applyTone();
         });
-        hits.back().name = profileNames[k];
-        if (currentPreset) {
-          SolidBrush activeBrush(opacity(displayed[Ornament], 42));
-          g.FillRectangle(&activeBrush, a, 133.f, cell, 38.f);
+        hits.back().name = name;
+        label(name, bx, header, 108, 16, selected ? accent : sub, true,
+              selected);
+        if (selected) {
+          Pen bar(accent, 2);
+          g.DrawLine(&bar, bx + 9, header + 19, bx + 99, header + 19);
         }
-        label(profileNames[k], a, 152, cell, 14, currentPreset ? accent : sub,
-              true, currentPreset);
       }
-      float top = 225, bottom = h - 143, plotStart = margin + 29,
-            step = (left - plotStart - margin) / 10;
-      Pen grid(opacity(displayed[GridLine], 42), 1),
-          zero(opacity(displayed[GridLine], 125), 1);
-      for (int d = -12; d <= 12; d += 6) {
-        float y = top + (bottom - top) * (12 - d) / 24;
-        g.DrawLine(d ? &grid : &zero, plotStart, y, left - margin, y);
-        label((d > 0 ? L"+" : L"") + to_wstring(d), margin - 5, y, 30, 11, sub,
+      if (effects.tuning.selected)
+        tuningView(g, left, h, ink, sub, accent, hit, label);
+      else {
+        if (pure)
+          label(L"Pure bypasses all EQ", left - 228, 40, 155, 13, sub, true);
+        auto toggleEq = []() {
+          effects.graphic = !effects.graphic;
+          applyTone();
+        };
+        hit(left - margin - 55, header - 21, 60, 42, toggleEq);
+        hits.back().name = effects.graphic ? L"Equalizer on" : L"Equalizer off";
+        Pen rail(effects.graphic ? accent : sub, 22);
+        rail.SetStartCap(LineCapRound);
+        rail.SetEndCap(LineCapRound);
+        g.DrawLine(&rail, left - margin - 35, header, left - margin - 15,
+                   header);
+        SolidBrush thumb(effects.graphic && !light ? bg : white);
+        g.FillEllipse(&thumb, left - margin - (effects.graphic ? 23 : 43),
+                      header - 8, 16.f, 16.f);
+        float cell = (left - 2 * margin) / 4;
+        for (int k = 0; k < 4; k++) {
+          float a = margin + cell * k;
+          bool currentPreset = effects.bands == profiles[k];
+          hit(a, 133, cell, 38, [k] {
+            presetSlide.select(k, secondsNow(), motionAllowed());
+            applyTone();
+          });
+          hits.back().name = profileNames[k];
+          if (currentPreset) {
+            SolidBrush activeBrush(opacity(displayed[Ornament], 42));
+            g.FillRectangle(&activeBrush, a, 133.f, cell, 38.f);
+          }
+          label(profileNames[k], a, 152, cell, 14, currentPreset ? accent : sub,
+                true, currentPreset);
+        }
+        float top = 225, bottom = h - 143, plotStart = margin + 29,
+              step = (left - plotStart - margin) / 10;
+        Pen grid(opacity(displayed[GridLine], 42), 1),
+            zero(opacity(displayed[GridLine], 125), 1);
+        for (int d = -12; d <= 12; d += 6) {
+          float y = top + (bottom - top) * (12 - d) / 24;
+          g.DrawLine(d ? &grid : &zero, plotStart, y, left - margin, y);
+          label((d > 0 ? L"+" : L"") + to_wstring(d), margin - 5, y, 30, 11,
+                sub, true);
+        }
+        label(L"dB", margin - 5, top - 26, 30, 11, sub, true);
+        auto shownBands = presetSlide.values(secondsNow());
+        for (int k = 0; k < 10; k++) {
+          float center = plotStart + step * (k + .5f), v = effects.bands[k],
+                y = top + (bottom - top) * (12 - shownBands[k]) / 24;
+          Color tone = effects.graphic ? accent : sub;
+          Pen base(opacity(displayed[GridLine], 75), 3), level(tone, 3);
+          g.DrawLine(&base, center, top, center, bottom);
+          g.DrawLine(&level, center, (top + bottom) / 2, center, y);
+          W val = (v > 0 ? W(L"+") : W()) + to_wstring(int(v));
+          label(val, center - step / 2, top - 26, step, 12, v ? tone : sub,
+                true, true);
+          label(bandLabels[k], center - step / 2, bottom + 25, step,
+                left < 430 ? 11 : 13, ink, true);
+          SolidBrush knob(tone), notch(bg);
+          g.FillRectangle(&knob, center - 10, y - 6, 20.f, 12.f);
+          g.FillRectangle(&notch, center - 7, y - .7f, 14.f, 1.4f);
+          hits.push_back(
+              {RectF(center - step / 2, top - 8, step, bottom - top + 16),
+               [k](float f) {
+                 adjust(k + 10, f);
+                 applyTone();
+               },
+               W(bandLabels[k]) + L" Hz " + val + L" dB", ROLE_SYSTEM_SLIDER,
+               10 + k});
+        }
+        label(L"Hz", margin - 5, bottom + 25, 30, 11, sub, true);
+        label(L"Bass", plotStart, bottom + 54, step * 3, 12, sub, true);
+        label(L"Midrange", plotStart + step * 3, bottom + 54, step * 4, 12, sub,
               true);
-      }
-      label(L"dB", margin - 5, top - 26, 30, 11, sub, true);
-      auto shownBands = presetSlide.values(secondsNow());
-      for (int k = 0; k < 10; k++) {
-        float center = plotStart + step * (k + .5f), v = effects.bands[k],
-              y = top + (bottom - top) * (12 - shownBands[k]) / 24;
-        Color tone = effects.graphic ? accent : sub;
-        Pen base(opacity(displayed[GridLine], 75), 3), level(tone, 3);
-        g.DrawLine(&base, center, top, center, bottom);
-        g.DrawLine(&level, center, (top + bottom) / 2, center, y);
-        W val = (v > 0 ? W(L"+") : W()) + to_wstring(int(v));
-        label(val, center - step / 2, top - 26, step, 12, v ? tone : sub, true,
+        label(L"Treble", plotStart + step * 7, bottom + 54, step * 3, 12, sub,
               true);
-        label(bandLabels[k], center - step / 2, bottom + 25, step,
-              left < 430 ? 11 : 13, ink, true);
-        SolidBrush knob(tone), notch(bg);
-        g.FillRectangle(&knob, center - 10, y - 6, 20.f, 12.f);
-        g.FillRectangle(&notch, center - 7, y - .7f, 14.f, 1.4f);
-        hits.push_back(
-            {RectF(center - step / 2, top - 8, step, bottom - top + 16),
-             [k](float f) {
-               adjust(k + 10, f);
-               applyTone();
-             },
-             W(bandLabels[k]) + L" Hz " + val + L" dB", ROLE_SYSTEM_SLIDER,
-             10 + k});
+        g.DrawLine(&grid, margin, h - 62, left - margin, h - 62);
+        hit(margin, h - 58, left - 2 * margin, 54,
+            [] { openPanel(View::Parametric); });
+        hits.back().name = L"Advanced parametric equalizer";
+        label(L"Advanced", margin, h - 32, 100, 14, ink, false, true);
+        label(effects.eq ? L"Parametric EQ on   ›" : L"Parametric EQ   ›",
+              left - margin - 172, h - 32, 172, 14, accent, true);
       }
-      label(L"Hz", margin - 5, bottom + 25, 30, 11, sub, true);
-      label(L"Bass", plotStart, bottom + 54, step * 3, 12, sub, true);
-      label(L"Midrange", plotStart + step * 3, bottom + 54, step * 4, 12, sub,
-            true);
-      label(L"Treble", plotStart + step * 7, bottom + 54, step * 3, 12, sub,
-            true);
-      g.DrawLine(&grid, margin, h - 62, left - margin, h - 62);
-      hit(margin, h - 58, left - 2 * margin, 54,
-          [] { openPanel(View::Parametric); });
-      hits.back().name = L"Advanced parametric equalizer";
-      label(L"Advanced", margin, h - 32, 100, 14, ink, false, true);
-      label(effects.eq ? L"Parametric EQ on   ›" : L"Parametric EQ   ›",
-            left - margin - 172, h - 32, 172, 14, accent, true);
     } else {
       bool sound = panel == View::Sound || panel == View::Parametric;
       bool shortPanel = sound && h < 590;
@@ -1802,6 +1831,14 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   }
   case WM_MOUSEWHEEL:
     keyboard = -1;
+    if (panel == View::Equalizer && phones.page != Headphones::Home) {
+      int lines = -GET_WHEEL_DELTA_WPARAM(wp) / 120;
+      phones.first = clamp(phones.first + lines * 3, 0,
+                           max(0, int(phones.list.size()) - phones.visible));
+      phones.cursor = phones.first;
+      redraw();
+      return 0;
+    }
     if (panel != View::Library) {
       panelTop = max(0, panelTop - GET_WHEEL_DELTA_WPARAM(wp) / 120);
       redraw();
@@ -1906,7 +1943,46 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       queueEdit(cmd);
     return 0;
   }
+  case WM_CHAR:
+    if (panel == View::Equalizer && phones.page != Headphones::Home &&
+        !prompt.open) {
+      if (wp == 8 && !phones.query.empty())
+        phones.query.pop_back();
+      else if (wp >= 32 && wp != 127 && phones.query.size() < 60)
+        phones.query += wchar_t(wp);
+      else
+        return 0;
+      phones.search();
+      keyboard = -1;
+      redraw();
+      return 0;
+    }
+    break;
   case WM_KEYDOWN:
+    if (panel == View::Equalizer && phones.page != Headphones::Home &&
+        !prompt.open) {
+      if (wp == VK_ESCAPE) {
+        keyboard = -1;
+        backPanel();
+        return 0;
+      }
+      if (wp == VK_UP || wp == VK_DOWN || wp == VK_PRIOR || wp == VK_NEXT) {
+        phones.move((wp == VK_UP || wp == VK_PRIOR ? -1 : 1) *
+                    (wp == VK_PRIOR || wp == VK_NEXT ? phones.visible : 1));
+        keyboard = -1;
+        redraw();
+        return 0;
+      }
+      if (wp == VK_RETURN && keyboard < 0) {
+        if (!phones.list.empty()) {
+          phones.choose(phones.list[phones.cursor]);
+          applyTone();
+        }
+        return 0;
+      }
+      if (wp != VK_TAB && wp != VK_RETURN)
+        return 0;
+    }
     if (wp == VK_DELETE) {
       if (lp & (1L << 30))
         return 0;
@@ -2069,6 +2145,15 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       settings();
     return 0;
   case WM_TIMER: {
+    if (wp == 13) {
+      if (phones.began < 0 || secondsNow() >= phones.began + .32 ||
+          panel != View::Equalizer || IsIconic(win)) {
+        phones.began = -1;
+        frames.stop(13);
+      }
+      redraw();
+      return 0;
+    }
     if (wp == 12) {
       if (IsIconic(win) || disclosure.progress() >= 1) {
         disclosure.opened = -1;
@@ -2359,6 +2444,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   fclose(report);
   return result;
 #endif
+  if (W(args) == L"--bench-signature")
+    return benchmark(began, false, {}, false, false, true, true);
   if (W(args) == L"--bench-scroll")
     return benchmark(began, false, {}, false, false, true);
   if (W(args) == L"--bench-vector") {
@@ -2727,6 +2814,27 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       }
       if (bmp.Save(L"signature.png", &png, nullptr) != Ok)
         return 118;
+      panel = View::Equalizer;
+      auto &t = effects.tuning;
+      t.source = hp::find(L"Sony WH-1000XM5");
+      t.selected = true;
+      t.refresh();
+      {
+        Graphics g(&bmp);
+        paint(g, 1040, 700);
+      }
+      if (bmp.Save(L"headphones.png", &png, nullptr) != Ok)
+        return 119;
+      phones.show(Headphones::Source);
+      phones.query = L"sony wh";
+      phones.search();
+      {
+        Graphics g(&bmp);
+        paint(g, 1040, 700);
+      }
+      if (bmp.Save(L"models.png", &png, nullptr) != Ok)
+        return 120;
+      phones.show(Headphones::Home);
       effects = savedEffects;
       signature.target = Signature::shape(effects, pure);
     }
@@ -2792,6 +2900,27 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       if (small.Save(p == View::Sound ? L"sound-small.png" : L"eq-small.png",
                      &png, nullptr) != Ok)
         return 4;
+    }
+    {
+      auto &t = effects.tuning;
+      t.selected = true;
+      t.source = hp::find(L"Sony WH-1000XM5");
+      t.goal = hp::find(L"Sennheiser HD 600");
+      t.refresh();
+      {
+        Graphics g(&small);
+        paint(g, 770, 550);
+      }
+      small.Save(L"headphones-small.png", &png, nullptr);
+      disclosure.toggle(Guide::Signature);
+      disclosure.opened = -1;
+      {
+        Graphics g(&small);
+        paint(g, 770, 550);
+      }
+      small.Save(L"signature-help.png", &png, nullptr);
+      disclosure.reset();
+      t = {};
     }
     panel = View::Sound;
     disclosure.toggle(Guide::Equalizer);
@@ -3089,6 +3218,46 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       render();
       if (panel != View::Equalizer)
         return 23;
+      {
+        auto manual = effects;
+        auto activate = [&](W name) {
+          render();
+          for (auto h : hits)
+            if (h.name.starts_with(name)) {
+              h.fn(.5f);
+              return true;
+            }
+          return false;
+        };
+        auto type = [&](W s) {
+          for (auto ch : s)
+            SendMessage(win, WM_CHAR, ch, 0);
+          SendMessage(win, WM_KEYDOWN, VK_RETURN, 0);
+        };
+        if (!activate(L"Signature") || !activate(L"Headphones "))
+          return 130;
+        type(L"sony wh1000xm5");
+        auto &t = effects.tuning;
+        if (!t.enabled() || hp::title(t.source) != L"Sony WH-1000XM5" ||
+            !activate(L"Target  "))
+          return 131;
+        type(L"HD600");
+        if (t.goal != hp::find(L"Sennheiser HD 600") ||
+            !activate(L"A   Original") || !t.compare)
+          return 132;
+        if (!activate(L"B   Corrected") || t.compare ||
+            !activate(L"Signature intensity") || t.amount != 50)
+          return 133;
+        if (!activate(L"About Signature") ||
+            disclosure.selected != Guide::Signature)
+          return 134;
+        SendMessage(win, WM_KEYDOWN, VK_ESCAPE, 0);
+        if (!activate(L"Manual EQ") || t.selected ||
+            effects.bands != manual.bands)
+          return 135;
+        effects = manual;
+        render();
+      }
       if (count_if(hits.begin(), hits.end(),
                    [](auto &h) { return h.parameterIndex >= 10; }) != 10)
         return 32;

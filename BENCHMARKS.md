@@ -534,3 +534,11 @@ Muted Shared endpoint tests passed on Focusrite USB Audio (44.1 kHz system mix) 
 The Previous setting passed the old-profile migration with restart enabled. Tests cover the three-second boundary, disabled behavior, automatic advancement and saving the disabled preference.
 
 The Release scrolling test uses two overflowing fields, six one-second files and muted Shared playback. Run `Lilium.exe --bench-scroll` from build after regression.ps1. Offscreen rendering at 1040 × 700 measured 59.99 frames/s, 0.455% total CPU on eight logical processors, 25,324 KiB peak sampled working set and zero starvation observations. A separate 100,004-track native idle run used 38,624 KiB. Visible composition is outside the offscreen measurement. The initial two-dimensional resampling approach measured 1.46% CPU on the same motion check. The revised path blends horizontal neighbours from bounded, premultiplied text strips.
+
+## Signature
+
+Release contour_test checks 538 reference fits at full intensity. Over 46 sixth-octave samples from 31.75 Hz to 5.75 kHz, pooled error against the stored reference fell from 3.163 to 0.747 dB RMS. Each profile improved on its own reference. Across 3,212 preference and representative emulation fits, sampled boosts stayed below 6.01 dB and cuts below 10.01 dB. This measures the model against its inputs. Physical performance, preferred intensity and listener agreement remain unmeasured.
+
+For WH-1000XM5 to HD 600 emulation at 48 kHz, the actual stereo sine/cosine response relative to A differed from the plotted correction by at most 0.000002 dB at the 55 design frequencies. Combined overload and A/B tests passed at 8, 44.1, 48, 96 and 192 kHz. PCM tests passed an active Signature bank to the Pure packet writer and compared output bytes across 16, 24 and 32 bits.
+
+Run Lilium.exe --bench-signature after regression.ps1 from build. With muted Shared output, two scrolling metadata lines, Signature at 80% for Sony WH-1000XM5, Space, Clarity, Depth and Balance, six seconds of playback measured 0.292% CPU across eight logical processors, 25,704 KiB peak sampled working set, 59.99 offscreen frames/s, five transitions and zero starvation observations. This is a short synthetic workload. Visible desktop composition and device-specific driver costs may vary.

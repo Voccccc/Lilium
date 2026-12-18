@@ -69,6 +69,17 @@ void restore() {
                  0};
   }
   effects.space = val(L"space") != 0;
+  if (options.contains(L"headphones")) {
+    auto &t = effects.tuning;
+    t.source = acoustics::contour::find(options[L"headphones"]);
+    t.goal = acoustics::contour::find(options[L"targetCurve"]);
+    if (acoustics::contour::compatible(t.source, t.goal)) {
+      t.selected = val(L"signature") != 0;
+      t.amount = val(L"correction");
+      t.refresh();
+    } else
+      t = {};
+  }
   effects.graphic = val(L"graphic") != 0;
   effects.depthAmount =
       options.contains(L"depthAmount") ? clamp(val(L"depthAmount"), 0, 10) : 5;
@@ -104,6 +115,12 @@ void persist() {
                         L" " + to_wstring(s.frequency) + L" " +
                         to_wstring(s.q) + L" " + to_wstring(s.gain);
   options[L"space"] = to_wstring(s.space);
+  if (acoustics::contour::compatible(s.tuning.source, s.tuning.goal)) {
+    options[L"headphones"] = acoustics::contour::title(s.tuning.source);
+    options[L"targetCurve"] = acoustics::contour::targetName(s.tuning.goal);
+    options[L"signature"] = to_wstring(s.tuning.selected);
+    options[L"correction"] = to_wstring(s.tuning.amount);
+  }
   options[L"graphic"] = to_wstring(s.graphic);
   options[L"depthAmount"] = to_wstring(int(s.depthAmount));
   for (int i = 0; i < 10; i++)
