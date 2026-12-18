@@ -528,3 +528,9 @@ After the accessibility changes, a separate six-second regression recorded 0.634
 The Windows 10 build 19044 development host ran the extracted portable ZIP with only Windows and System32 on PATH under Windows PowerShell 5.1 and PowerShell 7. Both checked the version, transport controls, SQLite full recovery and two consecutive launches using a temporary profile. The verifier rejected a mismatched archive digest and rejected the unsigned candidate when a timestamped signature was required. No signed candidate or clean virtual machine was used.
 
 Muted Shared endpoint tests passed on Focusrite USB Audio (44.1 kHz system mix) and Realtek (48 kHz system mix). Both submitted 176,400 frames across three mixed-codec transitions. Windows returned AUDCLNT_E_DEVICE_IN_USE for the FiiO E07K on both attempts. No physical output was measured in this run.
+
+## Previous and scrolling playback text
+
+The Previous setting passed the old-profile migration with restart enabled. Tests cover the three-second boundary, disabled behavior, automatic advancement and saving the disabled preference.
+
+The Release scrolling test uses two overflowing fields, six one-second files and muted Shared playback. Run `Lilium.exe --bench-scroll` from build after regression.ps1. Offscreen rendering at 1040 × 700 measured 59.99 frames/s, 0.455% total CPU on eight logical processors, 25,324 KiB peak sampled working set and zero starvation observations. A separate 100,004-track native idle run used 38,624 KiB. Visible composition is outside the offscreen measurement. The initial two-dimensional resampling approach measured 1.46% CPU on the same motion check. The revised path blends horizontal neighbours from bounded, premultiplied text strips.

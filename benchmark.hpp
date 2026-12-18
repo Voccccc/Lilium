@@ -62,8 +62,10 @@ inline int checkSessionFull() {
   }
 }
 inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
-                     bool spaceLibrary = false, bool endurance = false) {
-  ofstream log(player.visualize ? "vector-benchmark.txt"
+                     bool spaceLibrary = false, bool endurance = false,
+                     bool scroll = false) {
+  ofstream log(scroll ? "scroll-benchmark.txt"
+               : player.visualize ? "vector-benchmark.txt"
                : soak           ? "soak.txt"
                                 : "measurements.txt");
   auto frame = [](bool save) {
@@ -250,6 +252,14 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
     };
     if (spaceLibrary)
       loadLargeLibrary();
+    if (scroll) {
+      auto song = now();
+      song.title = L"Concerto for Violin and Orchestra in D Major, Op. 35 — I. Allegro moderato";
+      song.artist = L"Chamber Orchestra and Soloists";
+      song.album = L"Live at the Concert Hall · Anniversary Edition";
+      current = int(queueList.size());
+      queueList.push_back(song);
+    }
     vector<W> next(soak ? 0 : 5, now().path);
     if (endurance)
       next.assign(299, L"test.flac");
@@ -259,7 +269,7 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
     player.play(endurance ? L"test.flac" : soak ? L"minute.flac" : now().path,
                 device, false, 0, 0, 0, next, effects);
     size_t peak = 0;
-    Bitmap display(1040, 700);
+    Bitmap display(1040, 700, PixelFormat32bppPARGB);
     {
       Graphics g(&display);
       paint(g, 1040, 700);
@@ -267,8 +277,15 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
     FrameClock cadence;
     int paints = 0;
     double drawBegin = secondsNow();
-    if (player.visualize)
+    if (player.visualize || scroll)
       cadence.start(5);
+    if (scroll) {
+      if (!rolling.title.moving() || !rolling.credits.moving()) {
+        player.cancel();
+        return 37;
+      }
+      rolling.title.epoch = rolling.credits.epoch = drawBegin - 2;
+    }
     int last = 0;
     while (!player.finished &&
            GetTickCount64() - begin < (endurance ? 320000 : soak ? 68000 : 10000)) {
@@ -277,12 +294,16 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
         if (last != player.advance) {
           last = player.advance;
           paint(g, 1040, 700);
-        } else
-          progress(g, 1040, 700);
+        } else {
+          if (scroll)
+            rolling.draw(g,1040,700,true);
+          if (!scroll || paints % 12 == 0)
+            progress(g, 1040, 700);
+        }
       }
       peak = max(peak, memoryKB());
       ++paints;
-      if (player.visualize)
+      if (player.visualize || scroll)
         cadence.waitSample();
       else
         Sleep(200);
@@ -290,7 +311,7 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
     double drawSeconds = secondsNow() - drawBegin;
     player.cancel();
     double seconds = (GetTickCount64() - begin) * .001;
-    if (player.visualize)
+    if (player.visualize || scroll)
       log << "Offscreen frames per second " << paints / drawSeconds << endl;
     int cores = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
     log << "Elapsed seconds " << seconds << "\nSampled playback peak KiB "
@@ -300,6 +321,14 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
         << "\nTransitions " << player.advance.load() << "\n"
         << utf(player.error) << endl;
     frame(true);
+    if (scroll) {
+      CLSID png;
+      CLSIDFromString(L"{557CF406-1A04-11D3-9A73-0000F81EF32E}", &png);
+      if (display.Save(L"scroll.png", &png, nullptr) != Ok ||
+          player.advance != 5 || !player.error.empty() || player.drops)
+        return 38;
+      return 0;
+    }
     if (soak) {
       if (!player.finished || !player.error.empty() ||
           player.position != (endurance ? 1000 : 60000) ||

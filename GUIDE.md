@@ -2,6 +2,8 @@
 
 ## Play
 
+Long titles and artist or album credits in Now Playing glide back and forth, resting at each end. Lines that fit stay centered. Turning off Windows animation effects keeps the text stationary.
+
 **Previous** restarts the current song after three seconds of playback. Press again within the first three seconds to go to the previous track. This also works with the left arrow and headset controls. Turn off **Settings → Restart with Previous** to skip back immediately.
 
 Extract the whole archive before launching Lilium.exe. Use Add music or drop files and folders. Watch a folder under Settings → Music library indexes subfolders and tracks changes. Double-click a song to start. Double-click an album or artist to open it. Click the count to reverse sorting. Use the header to return. Right-click a row to append it to the queue or change queue order. A new selection outside Queue starts a new queue.

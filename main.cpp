@@ -389,6 +389,7 @@ W details(const Track &t) {
   return (t.artist.empty() ? L"Unknown artist" : t.artist) + W(L"   ·   ") +
          (t.album.empty() ? type : t.album);
 }
+#include "rolling.hpp"
 void transport(Graphics &g, float x, float y, bool playing, bool hover) {
   SolidBrush fill(opacity(displayed[PlayFace], hover ? 255 : 235)),
       ink(displayed[PlayGlyph]);
@@ -1042,13 +1043,7 @@ void paint(Graphics &g, float w, float h) {
     g.DrawImage(fallback.get(), art);
   }
   auto song = now();
-  float mid = top + side + 37;
-  label(!hasSong() ? L"Lilium" : song.title, left + 16, mid, right - 32, 23,
-        white, true, true);
-  label(!notice.empty() ? notice
-        : !hasSong()    ? L"Choose a track to begin"
-                        : details(song),
-        left + 10, mid + 31, right - 20, 15, soft, true);
+  rolling.draw(g,w,h);
   auto bar = [&](float a, float y, float len, float value,
                  function<void(float)> fn) {
     float end = a + len * clamp(value, 0.f, 1.f);
@@ -2005,6 +2000,10 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       settings();
     return 0;
   case WM_TIMER: {
+    if (wp == 10) {
+      rolling.tick(w);
+      return 0;
+    }
     if (wp == 9) {
       if (panel != View::Equalizer || IsIconic(win) ||
           secondsNow() >= presetSlide.start + PresetSlide::duration)
@@ -2111,16 +2110,22 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       bool full =
           !back || back->GetWidth() != r.right || back->GetHeight() != r.bottom;
       if (full)
-        back = make_unique<Bitmap>(r.right, r.bottom);
+        back = make_unique<Bitmap>(r.right, r.bottom, PixelFormat32bppPARGB);
       {
         Graphics g(back.get());
         g.TranslateTransform(0.f, float(captionPixels()));
         g.ScaleTransform(dpi, dpi);
+        auto band = rolling.region(w);
+        bool textOnly = ps.rcPaint.top == band.top;
+        bool barOnly = ps.rcPaint.bottom == r.bottom - LONG(112 * dpi);
         if (!prompt.open && !full &&
-            ps.rcPaint.top == r.bottom - LONG(159 * dpi) &&
-            ps.rcPaint.bottom == r.bottom - LONG(112 * dpi))
-          progress(g, w, h);
-        else {
+            ((textOnly && (ps.rcPaint.bottom == band.bottom || barOnly)) ||
+             (barOnly && ps.rcPaint.top == r.bottom - LONG(159 * dpi)))) {
+          if (textOnly)
+            rolling.draw(g, w, h, true);
+          if (barOnly)
+            progress(g, w, h);
+        } else {
           paint(g, w, h);
           g.ResetTransform();
           g.ScaleTransform(dpi, dpi);
@@ -2269,6 +2274,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   fclose(report);
   return result;
 #endif
+  if (W(args) == L"--bench-scroll")
+    return benchmark(began, false, {}, false, false, true);
   if (W(args) == L"--bench-vector") {
     player.visualize = true;
     return benchmark(began);
@@ -2286,6 +2293,43 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     if (shouldRestart(-1, false, 9000))
       return 106;
     restartFirst = true;
+    ARGB sampleRow[]={0xff203040,0xff405060,0};
+    ARGB outputRow[2]{};
+    RollingLine::slideRow(sampleRow,outputRow,2,128);
+    if (outputRow[0]!=0xff304050 || outputRow[1]!=0x7f202830 ||
+        RollingLine::attenuate(sampleRow[0],256)!=sampleRow[0] ||
+        RollingLine::attenuate(sampleRow[0],0)!=0)
+      return 113;
+    if (travelOffset(1, 90) != 0 || travelOffset(6, 90) != 90 ||
+        travelOffset(200, 0) != 0)
+      return 107;
+    for (double t = 0; t < 12; t += .01) {
+      auto d = travelOffset(t, 90);
+      if (d < 0 || d > 90 || abs(d - travelOffset(t+.01,90)) > .331)
+        return 108;
+    }
+    for (float scale : {1.f, 1.25f, 1.5f, 2.f}) {
+      Bitmap check(860, 160);
+      Graphics g(&check);
+      g.ScaleTransform(scale, scale);
+      RollingLine line;
+      auto draw = [&](W value, bool motion, double t) {
+        line.draw(g,value,10,42,330,23,Color(255,255,255),true,motion,t);
+      };
+      W longTitle = L"A long recording title with a featured performer and an extended mix";
+      draw(longTitle,true,1);
+      if (!line.moving() || line.offset != 0)
+        return 109;
+      draw(longTitle,true,5);
+      if (line.offset <= 0 || !line.glyphs)
+        return 110;
+      draw(longTitle,false,6);
+      if (line.moving() || line.glyphs)
+        return 111;
+      draw(L"Short",true,8);
+      if (line.moving() || line.advance(22))
+        return 112;
+    }
     auto originalEffects = effects;
     presetSlide.select(0, 1, false);
     presetSlide.select(1, 1, true);
