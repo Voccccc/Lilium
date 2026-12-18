@@ -37,11 +37,13 @@ class Space {
       // A single panned source is rank one even if it has a large side.
       double independence = unit(1 - ms * ms / (mm * ss + 1e-24));
       double share = ss / (mm + ss + 1e-18);
-      return independence * unit((share - .002) / .028) *
-             unit((.39 - share) / .25) * unit((mm + ss) * 1e8);
+      // A wide band can coexist with a narrow mix. Keep some information
+      // from that band, but never expand a mostly anti-phase region.
+      return unit(independence * 1.45) * unit((share - .0005) / .009) *
+             unit((.68 - share) / .34) * unit((mm + ss) * 1e8);
     }
   } lower, upper;
-  double slow = 0, quick = 0, rise = 0, fall = 0, step = 0;
+  double slow = 0, quick = 0, rise = 0, fall = 0, step = 0, scene = 0;
   double midPower = 0, sidePower = 0, instant = 0, wet = 0;
   int countdown = 0, interval = 1, quiet = 0;
   double reserve = 1;
@@ -62,14 +64,15 @@ public:
     auto coeff = [rate](double seconds) {
       return -std::expm1(-1 / (seconds * rate));
     };
-    slow = coeff(.085);
-    quick = coeff(.002);
-    rise = coeff(.095);
-    fall = coeff(.012);
+    slow = coeff(.14);
+    scene = coeff(.48);
+    quick = coeff(.004);
+    rise = coeff(.065);
+    fall = coeff(.045);
     interval = std::max(1, hz / 1000);
     step = 1 / (.035 * rate);
-    lower.tune(780, rate, .92);
-    upper.tune(std::min(3300., .36 * rate), rate, .95);
+    lower.tune(920, rate, .93);
+    upper.tune(std::min(3900., .36 * rate), rate, .72);
   }
   void process(float *data, int frames, bool on) noexcept {
     if (!on && wet == 0)
@@ -92,17 +95,19 @@ public:
       } else
         quiet = 0;
       double lo = lower.analyze(m, s, slow), hi = upper.analyze(m, s, slow);
-      midPower += slow * (m * m - midPower);
-      sidePower += slow * (s * s - sidePower);
+      midPower += scene * (m * m - midPower);
+      sidePower += scene * (s * s - sidePower);
       instant += quick * (m * m + s * s - instant);
       if (--countdown <= 0) {
         countdown = interval;
         double power = midPower + sidePower;
         double width = sidePower / (power + 1e-18);
-        double room = unit((.42 - width) / .24);
-        double steady = unit((3.5 - instant / (power + 1e-15)) * .5);
-        lower.target = .19 * room * steady * lower.confidence();
-        upper.target = .25 * room * steady * upper.confidence();
+        double room = unit((.42 - width) / .21);
+        room = room * room * (3 - 2 * room);
+        // Ease back on attacks without resetting the width on every hit.
+        double steady = 1 - .32 * unit((instant / (power + 1e-15) - 3) * .25);
+        lower.target = .56 * room * steady * lower.confidence();
+        upper.target = .76 * room * steady * upper.confidence();
       }
       for (auto b : {&lower, &upper})
         b->amount +=
@@ -111,16 +116,13 @@ public:
           wet * wet * (3 - 2 * wet) * (lo * lower.amount + hi * upper.amount);
       // Withdraw only the addition as sample headroom disappears. Never
       // attenuate the dry signal or drive an upstream overload harder.
-      double margin = 1 - std::max(std::abs(l), std::abs(r));
-      // Back off on abrupt attacks and recover slowly so consecutive
-      // peaks do not repeatedly switch the effect in and out.
-      double crest =
-          unit(2 - (m * m + s * s) / (16 * (midPower + sidePower) + 1e-12));
-      reserve =
-          std::min({unit(margin * 8), crest, reserve + rise * (1 - reserve)});
+      const double margin =
+          std::max(0., 1 - std::max(std::abs(l), std::abs(r)));
+      reserve += rise * (1 - reserve);
+      const double demand = std::abs(correction);
+      if (demand > 0 && margin < 1.25 * demand)
+        reserve = std::min(reserve, .8 * margin / demand);
       correction *= reserve * unit((m * m + s * s) * 1e12);
-      correction =
-          std::clamp(correction, -std::max(0., margin), std::max(0., margin));
       data[0] = float(l + correction);
       data[1] = float(r - correction);
     }

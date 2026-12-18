@@ -58,7 +58,7 @@ int main() {
     auto bass = source(hz, 55, .35), wide = source(hz, 780, .98);
     auto db = change(bass, apply(bass, hz, 13));
     printf("%d Hz: side delta %.4f dB, bass %.4f dB\n", hz, delta, db);
-    expect(delta > .6 && delta < 2, "band response");
+    expect(delta > 3.5 && delta < 5.5, "band response");
     expect(std::abs(db) < .04, "bass");
     expect(wide == apply(wide, hz, 123), "already wide");
     for (float pan : {1.f, .5f, 0.f, -1.f}) {
@@ -83,7 +83,11 @@ int main() {
   }
   auto x = source(48000, 780, .35), dry = x;
   auto attack = source(48000, 3000, .32);
-  expect(change(attack, apply(attack, 48000, 111)) > .8, "upper band");
+  expect(change(attack, apply(attack, 48000, 111)) > 4, "upper band");
+  auto hits = dry;
+  for (int i = 1000; i < 48000; i += 2400)
+    hits[2 * i] = hits[2 * i + 1] = .92f;
+  expect(change(hits, apply(hits, 48000, 113)) > 3, "peaks suppress detail");
   attack[72000] = 1;
   attack[72001] = -.75f;
   std::fill(attack.begin() + 72002, attack.end(), 0);
@@ -91,22 +95,36 @@ int main() {
   expect(std::equal(attack.begin() + 72000, attack.end(),
                     rendered.begin() + 72000),
          "attack or silent tail changed");
-  acoustics::Live live;
-  live.start(48000, {});
-  for (int i = 0; i < 48000; i += 120) {
-    if (i == 6000 || i == 30120)
-      expect(live.change({.space = true}), "enable");
-    if (i == 30000 || i == 36000)
-      expect(live.change({}), "disable");
-    live.process(x.data() + i * 2, 120);
+  auto render = [&](int end) {
+    Audio result = dry;
+    acoustics::Live live;
+    live.start(48000, {});
+    for (int i = 0; i < 48000; i += 120) {
+      if (i == end) {
+        live.process(result.data() + 2 * i, 1);
+        return result;
+      }
+      if (i == 6000 || i == 30120)
+        expect(live.change({.space = true}), "enable");
+      if (i == 30000 || i == 36000)
+        expect(live.change({}), "disable");
+      live.process(result.data() + 2 * i, 120);
+    }
+    expect(live.mask() == 0, "still active");
+    return result;
+  };
+  x = render(48000);
+  expect(x != dry, "no effect");
+  // Compare the same frame with and without each toggle to remove the music's
+  // slope.
+  for (int i : {6000, 30000, 30120, 36000}) {
+    auto reference = render(i);
+    for (int c : {0, 1})
+      expect(std::abs(x[2 * i + c] - reference[2 * i + c]) < .0001f,
+             "toggle discontinuity");
   }
-  expect(x != dry && live.mask() == 0, "no effect");
   expect(std::equal(x.begin() + 76000, x.end(), dry.begin() + 76000),
          "dry recovery");
-  for (int i : {6000, 30000, 30120, 36000})
-    expect(std::abs((x[2 * i] - dry[2 * i]) - (x[2 * i - 2] - dry[2 * i - 2])) <
-               .005f,
-           "toggle discontinuity");
 
   // A Space-only change must not restart an already warm EQ.
   acoustics::Live control, switched;

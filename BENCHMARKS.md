@@ -452,7 +452,7 @@ All four adjusted runs met the 0.85 minimum correlation criterion in each 100 ms
 
 ## Space · recording comparison
 
-A local Release build processed nine [librosa example recordings](https://github.com/librosa/data/tree/main/audio) in high-quality Ogg format plus a user-supplied stereo dance track. FFmpeg decoded up to 20 seconds at 44.1 kHz stereo float. Excerpts started at 5 seconds except the dance track at 90 seconds and the short trumpet and mono speech examples at zero. The recordings and blind test stimulus files are excluded from the source and portable packages.
+The initial Space tuning in a local Release build processed nine [librosa example recordings](https://github.com/librosa/data/tree/main/audio) in high-quality Ogg format plus a user-supplied stereo dance track. FFmpeg decoded up to 20 seconds at 44.1 kHz stereo float. Excerpts started at 5 seconds except the dance track at 90 seconds and the short trumpet and mono speech examples at zero. The recordings and blind test stimulus files are excluded from the source and portable packages.
 
 | Excerpt | Input side energy share | Space side change, dB | Unmatched loudness change, LU |
 | --- | ---: | ---: | ---: |
@@ -471,6 +471,27 @@ A constant 1.2× side multiplier raised side energy by 1.584 dB for every non-mo
 
 FFmpeg loudnorm input statistics were measured before and after constant level trims targeting the quieter member of each pair or −20 LUFS, whichever was quieter, with true-peak headroom. The largest remeasured within-pair difference was 0.01 LU. A muted browser smoke test loaded all ten local pairs and checked switching and scoring. This was an objective comparison and playback check. No listener preference, transparency or externalization has been established. See [listening protocol](SPACE.md#listening-protocol).
 
+### Second tuning
+
+The same excerpts were rendered again after separating short peak protection from the longer width estimate. These are changes relative to dry audio. Side energy measures the channel difference, not perceived stage width.
+
+| Excerpt | Side change, dB | Unmatched loudness change, LU |
+| --- | ---: | ---: |
+| Sweet Waltz | +2.460 | +0.50 |
+| Mono speech | unchanged | 0.00 |
+| Pistachio Ice Cream | +0.654 | +0.28 |
+| Choice | +1.556 | +0.02 |
+| Dance track | +2.850 | +0.72 |
+| Hungarian Dance No. 5 | +2.467 | +0.57 |
+| Let's Go Fishin' | +0.879 | +0.16 |
+| Dance of the Sugar Plum Fairy | +1.723 | +0.69 |
+| Vibe Ace | +0.280 | +0.05 |
+| Solo trumpet | +3.614 | +0.11 |
+
+Maximum RMS change was +0.506 dB. Peak mono sum error after averaging channels was 1.9 × 10⁻⁸ full scale. No sample overs occurred. Highest measured true peak before matching was −0.24 dBTP, leaving less margin than the original tuning. At 44.1 kHz the two-tone test changed side energy by +0.0394 dB around 55 Hz and +4.2724 dB around 780 Hz. The new repeated-hit test checks that 20 centered peaks per second leave more than 3 dB of side enhancement on this synthetic stereo bed at 48 kHz.
+
+The same matching procedure yielded a largest pair difference of 0.02 LU. Muted Edge playback exercised ten guided pairs and nine randomized trials. The identical speech pair is excluded from scoring. No listener result is available for this revision.
+
 ## Space · performance and bypass
 
 The targets are less than 50,000,000 bytes working set and less than 1% total CPU on the established system. These measurements use a Release build, muted Shared playback, ordinary progress display, hidden window and eight logical processors. Peak working set was sampled every 200 ms. Playback CPU excludes startup and indexing.
@@ -479,6 +500,8 @@ The targets are less than 50,000,000 bytes working set and less than 1% total CP
 | --- | ---: | ---: | ---: |
 | Space, four tracks | 0.0483% | 25,168 KiB | 0 |
 | Space, 100,004 tracks loaded before playback | 0.0324% | 36,064 KiB | 0 |
+
+A repeat with the second tuning, 100,004 tracks and 60.094 seconds of playback measured 0.0553% CPU, 36,048 KiB sampled playback peak and zero starvation observations. Separate native idle measured 38,248 KiB.
 
 The CPU difference between these individual runs is too small for a scaling conclusion. Native idle at 1309 × 917 with 100,004 tracks measured 38,276 KiB in a separate run. Vector, visible compositor overhead and simultaneous effects are outside these figures.
 
