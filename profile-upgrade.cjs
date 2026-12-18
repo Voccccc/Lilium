@@ -57,6 +57,7 @@ assert.equal(baseline.options.band2,'-5');
 assert.equal(baseline.queue.length,3);
 assert.equal(baseline.options.space,undefined);
 baseline.options.space='0';
+baseline.options.restartFirst='1';
 fs.cpSync(old,copy,{recursive:true});
 for(let pass=0;pass<2;pass++){
   launch(copy,path.resolve('build/Lilium.exe'));

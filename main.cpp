@@ -149,7 +149,27 @@ void play(int i, int ms = 0) {
   }
   redraw();
 }
+bool restartFirst = true;
+bool shouldRestart(int step, bool automatic, int elapsed) {
+  return restartFirst && step < 0 && !automatic && elapsed >= 3000;
+}
 void nextSong(int step, bool automatic = false) {
+  if (hasSong() && shouldRestart(step, automatic, active ? player.position.load() : resumeMs)) {
+    if (active && !player.paused)
+      play(current);
+    else {
+      // A paused seek must never briefly open an audible Pure stream.
+      if (active) {
+        player.cancel();
+        active = false;
+        KillTimer(win, 1);
+        syncVector();
+      }
+      resumeMs = player.position = 0;
+      redraw();
+    }
+    return;
+  }
   int n = queueList.size();
   if (!n)
     return;
@@ -2258,6 +2278,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   if (W(args).starts_with(L"--bench-device {0.0.0."))
     return benchmark(began, false, W(args).substr(wcslen(L"--bench-device ")));
   if (W(args) == L"--verify-controls") {
+    if (!shouldRestart(-1, false, 3000) || shouldRestart(-1, false, 2999) ||
+        shouldRestart(-1, false, 0) || shouldRestart(1, false, 5000) ||
+        shouldRestart(-1, true, 5000))
+      return 105;
+    restartFirst = false;
+    if (shouldRestart(-1, false, 9000))
+      return 106;
+    restartFirst = true;
     auto originalEffects = effects;
     presetSlide.select(0, 1, false);
     presetSlide.select(1, 1, true);

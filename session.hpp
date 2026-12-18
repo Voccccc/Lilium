@@ -83,6 +83,7 @@ void restore() {
       options.contains(L"reactivity") ? clamp(val(L"reactivity"), 0, 2) : 1;
   online = val(L"online");
   searchReleases = val(L"releaseSearch");
+  restartFirst = !options.contains(L"restartFirst") || val(L"restartFirst");
   shuffleOn = val(L"shuffle");
   repeatMode = val(L"repeat");
   player.volume = val(L"volume");
@@ -115,6 +116,7 @@ void persist() {
   options[L"reactivity"] = to_wstring(reactivity);
   options[L"vector"] = to_wstring(player.visualize.load());
   options[L"light"] = to_wstring(light);
+  options[L"restartFirst"] = to_wstring(restartFirst);
   options[L"shuffle"] = to_wstring(shuffleOn);
   options[L"repeat"] = to_wstring(repeatMode);
   options[L"volume"] = to_wstring(player.volume.load());

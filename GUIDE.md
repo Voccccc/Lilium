@@ -2,6 +2,8 @@
 
 ## Play
 
+**Previous** restarts the current song after three seconds of playback. Press again within the first three seconds to go to the previous track. This also works with the left arrow and headset controls. Turn off **Settings → Restart with Previous** to skip back immediately.
+
 Extract the whole archive before launching Lilium.exe. Use Add music or drop files and folders. Watch a folder under Settings → Music library indexes subfolders and tracks changes. Double-click a song to start. Double-click an album or artist to open it. Click the count to reverse sorting. Use the header to return. Right-click a row to append it to the queue or change queue order. A new selection outside Queue starts a new queue.
 
 In **Tracks**, **Albums** or **Artists**, choose **Select**, mark the rows and click **Remove**. For one item, right-click it and choose **Remove from library**. The confirmation leaves **Also remove from queue** unchecked by default. Check it to remove every matching queue entry, including duplicates. If a matching track is playing, it finishes before playback advances to the next remaining track. A paused track waits for you to resume. Compatible consecutive tracks share the same audio stream during edits. Allow time for the next file to load before the transition. Audio already sent to Windows cannot be recalled. Music files stay on disk. Watched folders remember removed paths. Use **Undo** to bring back the last batch, add an individual file again, or open **Settings → Music library → Restore removed music** to restore all indexed tracks.

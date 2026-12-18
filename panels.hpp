@@ -220,6 +220,8 @@ W buildOptions() {
     row(L"Pure mode", L"Exclusive playback at the original level", togglePure,
         pure);
     go(L"Signal path", L"Inspect the current audio stream", View::Path);
+    row(L"Restart with Previous", L"After 3 seconds, press twice to go back",
+        [] { restartFirst = !restartFirst; }, restartFirst);
     go(L"Music library", L"Folders, cover art and tags", View::Files);
     go(L"Playlists", L"Saved searches and queue files", View::Playlists);
     row(

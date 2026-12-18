@@ -25,6 +25,7 @@ inline int checkSessionFull() {
     player.volume = 23;
     persist();
     prefs.sql("PRAGMA max_page_count=1");
+    restartFirst = false;
     player.volume = 49;
     for (int i = 0; i < 1024; ++i)
       queueList.push_back({to_wstring(i), L"New", L"", L""});
@@ -50,8 +51,9 @@ inline int checkSessionFull() {
     queueList.clear();
     options.clear();
     player.volume = 0;
+    restartFirst = true;
     restore();
-    if (queueList.size() != 1025 || queueList.path(1024) != L"1023" ||
+    if (restartFirst || queueList.size() != 1025 || queueList.path(1024) != L"1023" ||
         player.volume != 49 || value("PRAGMA integrity_check") != L"ok")
       return 4;
     return 0;
