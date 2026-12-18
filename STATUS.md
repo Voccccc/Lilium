@@ -4,7 +4,7 @@ Windows x64 release configuration, local testing build. Distribution and hardwar
 
 ## Scarlett Solo 4th Gen testing
 
-Pure playback passed the Solo's internal digital loopback comparison at 44.1 kHz with 16-bit and 24-bit stereo, including a gapless file transition. This covers the digital return path. Analogue outputs require a separate cable test. Pure now starts each new stream with two silent device buffers and allows queued samples to finish before the stream closes. Compatible tracks sharing the stream incur no extra wait between them.
+Pure playback passed the Solo's internal digital loopback comparison at 44.1 kHz with 16-bit and 24-bit stereo, including a gapless file transition. This covers the digital return path. Separate cable tests identified the expected left and right signals at both bit depths on the physical line outputs. These are continuity checks only. Pure now starts each new stream with two silent device buffers and allows queued samples to finish before the stream closes. Compatible tracks sharing the stream incur no extra wait between them.
 
 Shared and Pure queue edits passed on the Solo at both 44.1 and 48 kHz with a reported 256-sample driver buffer. Pure accepted 16-bit and 24-bit stereo at the selected device rate. The earlier startup failure remains unexplained. See [measurements](BENCHMARKS.md) for the distinction between submitted samples and physical output.
 
@@ -56,4 +56,3 @@ The portable Windows ZIP is unsigned. FFmpeg is built locally from the pinned up
 The on-demand GitHub check reached the public repository and correctly found no stable release. Offline tests cover numeric version sorting, malformed metadata, bad hashes, staged installation and rollback after file failure. A real signed release download and restart still need validation. Install from the full extracted portable package and keep backups until the upgrade is confirmed.
 
 Clarity, Depth, Balance and both EQs crossfade across 20 ms. Restore and ReplayGain can reopen playback. See ACOUSTICS.md for test limits.
-

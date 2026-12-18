@@ -436,3 +436,16 @@ Pure now primes each new stream with two silent endpoint buffers and drains at n
 Each comparison covered the full 88,200 samples after frame alignment with no gain correction. The split cases changed files after 22,079 frames and compared the entire return against one continuous reference. No render drops or capture discontinuities were flagged. Results apply to these quiet signals at 44.1 kHz through Loopback L + R. Physical line output, other rates and the intermittent Windows initialization error are separate checks.
 
 The updated build passed six Release CTest cases, the muted integration suite and all 18 Shared and six supported Pure queue-edit comparisons at the WASAPI boundary. Native idle working set was 38,564 KiB at 1309 × 917 with 100,004 tracks.
+
+## Scarlett Solo · physical line returns at 44.1 kHz
+
+The user connected a single ¼-inch TS cable from a rear line output to front line input 1. Direct Monitor, software monitoring and INST were off. The first left return with main output near 9 o’clock and gain at minimum peaked at −99.78 dBFS and did not pass signal identification. With the main knob at noon and input gain near 9 o’clock, the one-second probes gave the following results.
+
+| Output | Pure source | Full correlation | Lowest 100 ms correlation | Return peak |
+| --- | --- | ---: | ---: | ---: |
+| L | 16-bit | 0.908811 | 0.90162 | −79.71 dBFS |
+| L | 24-bit | 0.908625 | 0.90088 | −79.72 dBFS |
+| R | 16-bit | 0.907711 | 0.89795 | −80.11 dBFS |
+| R | 24-bit | 0.907761 | 0.89755 | −80.12 dBFS |
+
+All four adjusted runs met the 0.85 minimum correlation criterion in each 100 ms window, without clipping, reported playback drops or flagged capture discontinuities. This identifies the intended channel on each physical line output. The two channels used distinct signals and were measured separately. The peaks are not calibrated channel balance measurements. This test does not measure distortion or establish sample equality through analogue conversion.
