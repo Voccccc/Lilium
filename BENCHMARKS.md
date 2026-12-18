@@ -415,3 +415,7 @@ Windows confirmed the 44.1 kHz mix. The user reported a 256-sample driver buffer
 The separate Pure bypass comparison matched 220,774 frames per bit depth across two tracks with 1,490 zero frames after the content. Pure declined 48 kHz and 32-bit sources at this setting. A temporary local probe played the 110,387-frame WAV fixture followed by its FLAC and ALAC encodings. For each of 16 and 24 bits the three tracks matched the original PCM repeated three times, with 331,161 frames, two transitions and zero drops. All packet comparisons end before WASAPI ReleaseBuffer. No loopback or physical output was recorded.
 
 All six Release CTest cases and the Scarlett regression suite passed. Muted 60-second FLAC playback showed zero starvation observations and a sampled peak of 24,532 KiB. Six successive Shared opens passed. Native idle with 100,004 tracks at 1309 × 917 measured 38,364 KiB.
+
+## Scarlett Solo · first internal loopback run
+
+At 44.1 kHz, Pure playback returned through the Solo Loopback L + R endpoint using shared float capture. The Focusrite loopback mix had playback at 0 dB and both analogue faders down. The one-second probes each submitted 44,100 stereo frames. The first 16-bit comparison differed in 7,896 of 88,200 samples and the first 24-bit comparison differed in 27,979. Both failed. Neither the player nor the capture API flagged a drop. Subsequent shared and exclusive opens returned 0x8007054F. The failure location is unresolved. These captures do not include the output converters or line sockets.
