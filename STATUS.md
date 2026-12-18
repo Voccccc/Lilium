@@ -4,7 +4,9 @@ Windows x64 release configuration, local testing build. Distribution and hardwar
 
 ## Scarlett Solo 4th Gen testing
 
-Shared and Pure queue edits passed on the Solo at 48 kHz after cycling the rate and setting a 256-sample buffer. Pure accepted 16-bit and 24-bit stereo at 48 kHz. Testing 44.1 kHz Pure requires another run with the device at that rate. The earlier startup failure remains unexplained. See [measurements](BENCHMARKS.md) for the distinction between submitted samples and physical output.
+Shared and Pure queue edits passed on the Solo at both 44.1 and 48 kHz with a reported 256-sample driver buffer. Pure accepted 16-bit and 24-bit stereo at the selected device rate. The earlier startup failure remains unexplained. See [measurements](BENCHMARKS.md) for the distinction between submitted samples and physical output.
+
+Windows reported a different playback endpoint ID between runs. A saved selection tied to the inactive ID can show Disconnected. Select the current Scarlett in Settings → Audio output, or use Default output if Windows already routes music to the Scarlett.
 
 ## Alpha 6
 

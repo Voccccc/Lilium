@@ -402,3 +402,16 @@ The edits removed the playing track, the next track, or the playing track and tw
 These comparisons end at the WASAPI submission buffer. Shared playback can undergo Windows mixing and rate conversion. Only analogue Focusrite inputs were exposed to Windows. No interface loopback or physical output was captured.
 
 The Scarlett passed all six Release CTest cases and the device and integration suite completed on the selected output. The 60-second muted FLAC playback recorded zero starvation observations and a sampled peak of 24,508 KiB. Six subsequent standalone Shared initializations succeeded. Native idle with 100,004 tracks at 1309 × 917 measured 38,692 KiB.
+
+## Scarlett Solo 4th Gen · 44.1 kHz
+
+Windows confirmed the 44.1 kHz mix. The user reported a 256-sample driver buffer. The active Scarlett endpoint ID differed from the 48 kHz run and the previous ID was inactive. The cause of the ID change was not established.
+
+| Mode | Stereo source formats | Exact edit cases | Content frames | Transitions | Drops |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Shared | 44.1 and 48 kHz, 16/24/32-bit | 18/18 | 1,040,475 | 36 | 0 |
+| Pure | 44.1 kHz, 16/24-bit | 6/6 | 332,200 | 12 | 0 |
+
+The separate Pure bypass comparison matched 220,774 frames per bit depth across two tracks with 1,490 zero frames after the content. Pure declined 48 kHz and 32-bit sources at this setting. A temporary local probe played the 110,387-frame WAV fixture followed by its FLAC and ALAC encodings. For each of 16 and 24 bits the three tracks matched the original PCM repeated three times, with 331,161 frames, two transitions and zero drops. All packet comparisons end before WASAPI ReleaseBuffer. No loopback or physical output was recorded.
+
+All six Release CTest cases and the Scarlett regression suite passed. Muted 60-second FLAC playback showed zero starvation observations and a sampled peak of 24,532 KiB. Six successive Shared opens passed. Native idle with 100,004 tracks at 1309 × 917 measured 38,364 KiB.
