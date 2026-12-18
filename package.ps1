@@ -1,5 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-only
 $ErrorActionPreference='Stop'
+# Fail before staging if the local source bundle no longer matches the pins
+# used by the build scripts or if the reviewed codec configuration changed.
+$config=Get-Content deps/audio-build/ffbuild/config.mak
+foreach($flag in 'CONFIG_SHARED','!CONFIG_STATIC','!CONFIG_GPL','!CONFIG_NONFREE','!CONFIG_VERSION3','!CONFIG_NETWORK'){
+ if($config -cnotcontains "$flag=yes"){throw "Unexpected FFmpeg setting for $flag"}
+}
+$libraryInputs=@('codecs.ps1','bootstrap.ps1','deps/ffmpeg-source.tar.gz','deps/taglib.tar.gz','deps/sql.zip')
+foreach($path in $libraryInputs | Select-Object -Skip 2){
+ $digest=(Get-FileHash -LiteralPath $path).Hash
+ $pin=if($path -eq 'deps/ffmpeg-source.tar.gz'){
+  Select-String -LiteralPath codecs.ps1 -SimpleMatch 'Get-FileHash $archive'
+ }else{
+  Select-String -LiteralPath bootstrap.ps1 -SimpleMatch $path
+ }
+ if(!($pin.Line -match $digest)){throw "Source archive disagrees with build pin for $path"}
+}
 $dest='out/Lilium'
 New-Item -ItemType Directory -Force $dest | Out-Null
 $runtime=@('Lilium.exe','verify_pcm.exe','avcodec-62.dll','avformat-62.dll','avutil-60.dll','swresample-6.dll')
@@ -65,8 +81,15 @@ try{
  if($LASTEXITCODE){throw 'Packaged PCM verifier failed'}
 }finally{Pop-Location}
 # Corresponding source for libraries is kept separate from the portable player.
-tar.exe -a -cf out/Lilium-library-sources.zip codecs.ps1 bootstrap.ps1 deps/ffmpeg-source.tar.gz deps/taglib.tar.gz deps/sql.zip
+tar.exe -a -cf out/Lilium-library-sources.zip @libraryInputs
 if($LASTEXITCODE){throw 'Library source archive failed'}
+$sourceCheck=Join-Path $check 'library-sources'
+Expand-Archive -LiteralPath out/Lilium-library-sources.zip -DestinationPath $sourceCheck
+foreach($path in $libraryInputs){
+ if((Get-FileHash -LiteralPath (Join-Path $sourceCheck $path)).Hash -ne (Get-FileHash -LiteralPath $path).Hash){
+  throw "Library source archive mismatch for $path"
+ }
+}
 Push-Location build
 try{
  ./update_test.exe --install

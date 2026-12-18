@@ -24,4 +24,16 @@ Lilium plays FLAC, WAV, ALAC, AIFF, MP3, AAC, Vorbis and Opus. It reads embedded
 - [Development status](STATUS.md) explains test results and known limitations.
 - [Acoustics](ACOUSTICS.md) documents the independent DSP design and measurements.
 
+## Code signing policy
+
+Current test builds are unsigned. Download the portable ZIP and checksums from the project's GitHub release page. Compare the ZIP's SHA-256 before extracting it. The in-app updater checks the archive against GitHub's release metadata. Both rely on the security of the release account.
+
+## Privacy
+
+Local playback needs no account. The player stores library data, artwork cache, queue and preferences in your Windows profile. Optional artwork lookup sends a release ID to the Cover Art Archive. If you also enable missing release searches, Lilium sends album and artist names to MusicBrainz. Update checks and downloads contact GitHub when requested. These services and their delivery partners receive normal connection information such as your IP address. See the [MusicBrainz privacy policy](https://metabrainz.org/privacy), [Internet Archive privacy policy](https://archive.org/about/terms.php) and [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+## Credits
+
+Lilium uses FFmpeg and TagLib under the LGPL 2.1 terms. See the library notices in the portable ZIP and the companion library source archive for each release.
+
 Copyright © 2026 Lilium contributors. Licensed under [GPL-3.0-only](LICENSE). [Third-party libraries](BUILD.md) retain their own terms.
