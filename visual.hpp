@@ -59,7 +59,7 @@ public:
             MWMO_INPUTAVAILABLE);
         if (result == (timer ? WAIT_OBJECT_0 : WAIT_TIMEOUT)) {
           schedule();
-          for (int id : {2, 4, 5, 6, 7, 8, 9, 10, 11})
+          for (int id : {2, 4, 5, 6, 7, 8, 9, 10, 11, 12})
             if (mask & (1u << id))
               SendMessage(win, WM_TIMER, id, 0);
           UpdateWindow(win);

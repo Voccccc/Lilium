@@ -27,6 +27,7 @@ struct Accessible : IAccessible {
     RECT bounds;
     long role, state;
     W value;
+    Guide guide = Guide::None;
   };
   vector<Item> items;
   HWND window;
@@ -47,12 +48,16 @@ struct Accessible : IAccessible {
             p.x + LONG(b.GetRight() * dpi), p.y + LONG(b.GetBottom() * dpi)},
            hit.role,
            long(STATE_SYSTEM_FOCUSABLE) |
+               (hit.guide == Guide::None           ? 0L
+                : hit.guide == disclosure.selected ? STATE_SYSTEM_EXPANDED
+                                                   : STATE_SYSTEM_COLLAPSED) |
                (hit.check == 1   ? STATE_SYSTEM_CHECKED
                 : hit.check == 2 ? STATE_SYSTEM_MIXED
                                  : 0L) |
                (int(items.size()) == focus ? STATE_SYSTEM_FOCUSED : 0L),
            hit.role == ROLE_SYSTEM_SLIDER ? sliderValue(hit.parameterIndex)
-                                          : W{}});
+                                          : W{},
+           hit.guide});
     }
   }
   bool valid(VARIANT v) {
@@ -119,9 +124,18 @@ struct Accessible : IAccessible {
     *p = SysAllocString(items[v.lVal].value.c_str());
     return *p ? S_OK : E_OUTOFMEMORY;
   }
-  HRESULT STDMETHODCALLTYPE get_accDescription(VARIANT, BSTR *p) override {
+  HRESULT STDMETHODCALLTYPE get_accDescription(VARIANT v, BSTR *p) override {
+    if (!p)
+      return E_POINTER;
     *p = nullptr;
-    return S_FALSE;
+    if (!valid(v))
+      return E_INVALIDARG;
+    auto id = items[v.lVal].guide;
+    if (id == Guide::None)
+      return S_FALSE;
+    auto note = explain(id);
+    *p = SysAllocString((W(note.action) + L" " + note.advice).c_str());
+    return *p ? S_OK : E_OUTOFMEMORY;
   }
   HRESULT STDMETHODCALLTYPE get_accRole(VARIANT v, VARIANT *p) override {
     if (!valid(v))

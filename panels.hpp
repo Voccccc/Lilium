@@ -1,7 +1,8 @@
 #include "poem.hpp"
 // SPDX-License-Identifier: GPL-3.0-only
-#include "updates.hpp"
+#include "explain.hpp"
 #include "signature.hpp"
+#include "updates.hpp"
 enum class View {
   Library,
   Settings,
@@ -106,6 +107,7 @@ struct Option {
   W name, detail;
   int value;
   function<void()> action;
+  Guide guide = Guide::None;
 };
 vector<Option> entries;
 Devices outputs;
@@ -121,8 +123,9 @@ void openPanel(View p) {
     soundParent = panel;
   if (p != panel) {
     presetSlide.finish();
+    disclosure.reset();
     signature.settle();
-    signature.target=Signature::shape(effects,pure);
+    signature.target = Signature::shape(effects, pure);
     verse::finish();
     logoClicks = 0;
     startMotion(p != View::Library && p != View::About ? 8 : 0);
@@ -198,7 +201,7 @@ W buildOptions() {
   auto go = [&](W name, W detail, View p) {
     row(name, detail, [p] { openPanel(p); });
   };
-  auto flag = [&](W name, W detail, bool *value) {
+  auto flag = [&](W name, W detail, bool *value, Guide guide) {
     row(
         name, detail,
         [value] {
@@ -209,6 +212,7 @@ W buildOptions() {
             applyTone();
         },
         *value);
+    entries.back().guide = guide;
   };
   switch (panel) {
   case View::Settings: {
@@ -223,7 +227,8 @@ W buildOptions() {
     row(L"Pure mode", L"Exclusive playback at the original level", togglePure,
         pure);
     go(L"Signal path", L"Inspect the current audio stream", View::Path);
-    row(L"Restart with Previous", L"After 3 seconds, press twice to go back",
+    row(
+        L"Restart with Previous", L"After 3 seconds, press twice to go back",
         [] { restartFirst = !restartFirst; }, restartFirst);
     go(L"Music library", L"Folders, cover art and tags", View::Files);
     go(L"Playlists", L"Saved searches and queue files", View::Playlists);
@@ -326,24 +331,32 @@ W buildOptions() {
           device == id);
     return L"Audio output";
   case View::Sound:
-    flag(L"Restore", L"Bring out delicate high notes", &effects.restore);
-    flag(L"Clarity", L"Give vocals a little more presence", &effects.clarity);
-    flag(L"Depth", L"Add warmth and weight to bass", &effects.depth);
+    flag(L"Restore", L"Bring out delicate high notes", &effects.restore,
+         Guide::Restore);
+    flag(L"Clarity", L"Give vocals a little more presence", &effects.clarity,
+         Guide::Clarity);
+    flag(L"Depth", L"Add warmth and weight to bass", &effects.depth,
+         Guide::Depth);
     if (effects.depth)
       row(L"Bass level   " + to_wstring(int(effects.depthAmount)) + L" / 10",
           L"Reset to 5", [] {
             effects.depthAmount = 5;
             applyTone();
           });
-    flag(L"Space", L"Open up stereo detail on headphones", &effects.space);
-    flag(L"Balance", L"Smooth out changes in loudness", &effects.balance);
-    flag(L"ReplayGain", L"Use the level stored in each track", &effects.replay);
+    flag(L"Space", L"Open up stereo detail on headphones", &effects.space,
+         Guide::Space);
+    flag(L"Balance", L"Smooth out changes in loudness", &effects.balance,
+         Guide::Balance);
+    flag(L"ReplayGain", L"Use the level stored in each track", &effects.replay,
+         Guide::Replay);
     go(L"Equalizer", L"10 bands and listening presets", View::Equalizer);
+    entries.back().guide = Guide::Equalizer;
     return L"Lilium Acoustics";
   case View::Equalizer:
     return L"Equalizer";
   case View::Parametric: {
-    flag(L"Parametric EQ", L"Apply your custom tone settings", &effects.eq);
+    flag(L"Parametric EQ", L"Apply your custom tone settings", &effects.eq,
+         Guide::Parametric);
     auto param = [&](W name, W desc, float *value, float lo, float hi, W unit) {
       row(name + L"    " + number(*value) + unit, desc, [=] {
         auto text = ask(name + L"   (" + number(lo) + L" to " + number(hi) +

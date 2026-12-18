@@ -154,7 +154,8 @@ bool shouldRestart(int step, bool automatic, int elapsed) {
   return restartFirst && step < 0 && !automatic && elapsed >= 3000;
 }
 void nextSong(int step, bool automatic = false) {
-  if (hasSong() && shouldRestart(step, automatic, active ? player.position.load() : resumeMs)) {
+  if (hasSong() && shouldRestart(step, automatic,
+                                 active ? player.position.load() : resumeMs)) {
     if (active && !player.paused)
       play(current);
     else {
@@ -354,6 +355,7 @@ struct Hit {
   long role = ROLE_SYSTEM_PUSHBUTTON;
   int parameterIndex = 0;
   int check = 0;
+  Guide guide = Guide::None;
 };
 vector<Hit> hits;
 int hot = -1;
@@ -673,7 +675,7 @@ void paint(Graphics &g, float w, float h) {
       float start = shortPanel ? 106 : sound ? 151 : 84;
       if (sound) {
         if (!shortPanel || !pure)
-          signature.paint(g,left,shortPanel);
+          signature.paint(g, left, shortPanel);
         if (!shortPanel || pure)
           label(pure ? L"Pure bypasses these settings. Your choices are saved."
                      : L"Shape the sound to suit your music.",
@@ -683,13 +685,35 @@ void paint(Graphics &g, float w, float h) {
       float rowHeight =
           clamp((h - start - 20) / max(count, 1),
                 sound || panel == View::Settings ? 54.f : 59.f, 80.f);
-      panelVisible = max(1, int((h - start - 10) / rowHeight));
-      panelTop = clamp(panelTop, 0, max(0, count - panelVisible));
+      int expanded = -1;
+      if (sound && disclosure.selected != Guide::None)
+        for (int i = 0; i < count; ++i)
+          if (entries[i].guide == disclosure.selected)
+            expanded = i;
+      float extra = expanded < 0
+                        ? 0.f
+                        : explanationBlock(g, disclosure.selected, left, 0, ink,
+                                           sub, 1, false);
+      int capacity = max(1, int((h - start - 10) / rowHeight));
+      int withNote = max(1, int((h - start - 10 - extra) / rowHeight));
+      // Preserve the row's position unless more room is needed for its note.
+      if (expanded >= 0 && disclosure.reveal) {
+        panelTop = clamp(panelTop, max(0, expanded - withNote + 1), expanded);
+        disclosure.reveal = false;
+      }
+      const int lastTop =
+          min(count - withNote, max(count - capacity, expanded + 1));
+      panelTop = clamp(panelTop, 0, max(0, lastTop));
+      panelVisible = capacity;
+      if (expanded >= panelTop && expanded < panelTop + capacity)
+        panelVisible = max(withNote, expanded - panelTop);
+      float openFraction = disclosure.progress();
+      float shift = 0;
       Pen line(opacity(displayed[GridLine], 35));
       for (int j = 0; j < panelVisible && j + panelTop < count; ++j) {
         int i = j + panelTop;
         auto &o = entries[i];
-        float top = start + j * rowHeight, mid = top + rowHeight / 2;
+        float top = start + j * rowHeight + shift, mid = top + rowHeight / 2;
         g.DrawLine(&line, 28.f, top, left - 28, top);
         bool slider = (panel == View::Parametric && i >= 1 && i <= 3) ||
                       (panel == View::Sound && effects.depth && i == 3);
@@ -710,12 +734,48 @@ void paint(Graphics &g, float w, float h) {
           Pen focus(accent, 2);
           g.DrawLine(&focus, 18.f, mid - 16, 18.f, mid + 16);
         }
-        float room = left - (o.value == -2 ? 56 : 117);
+        float room = left - (o.value == -2            ? 56
+                             : o.guide != Guide::None ? 155
+                                                      : 117);
         if (slider)
           room = left * .5f - 30;
         label(o.name, 30, o.detail.empty() ? mid : mid - 11, room,
               o.value == -2 ? 14 : 17, ink, false, o.value != -2);
         label(o.detail, 30, mid + 13, room, 13, sub);
+        if (o.guide != Guide::None) {
+          auto type = o.guide;
+          bool open = expanded == i;
+          float cx = left - 103;
+          bool hover = hot == int(hits.size());
+          Color tone = open || hover ? accent : mixColor(sub, bg, .2f);
+          if (open || hover) {
+            SolidBrush shade(opacity(accent, open ? 29 : 17));
+            g.FillEllipse(&shade, cx - 13, mid - 13, 26.f, 26.f);
+          }
+          Pen edge(tone, 1.28f);
+          SolidBrush dot(tone);
+          g.DrawEllipse(&edge, cx - 7.75f, mid - 7.75f, 15.5f, 15.5f);
+          g.FillEllipse(&dot, cx - 1, mid - 4.25f, 2.f, 2.f);
+          g.DrawLine(&edge, cx, mid - .5f, cx, mid + 4);
+          hits.push_back(
+              {RectF(cx - 18, mid - 18, 36, 36),
+               [type](float) {
+                 disclosure.toggle(type);
+                 hot = keyboard = panelFocus = -1;
+                 redraw();
+               },
+               W(open ? L"Hide information about " : L"About ") + o.name,
+               ROLE_SYSTEM_PUSHBUTTON, 0, 0, type});
+          if (open) {
+            shift = extra * openFraction;
+            auto clip = g.Save();
+            g.SetClip(RectF(24, top + rowHeight, left - 48, shift),
+                      CombineModeIntersect);
+            explanationBlock(g, type, left, top + rowHeight, ink, sub,
+                             openFraction, true);
+            g.Restore(clip);
+          }
+        }
         if (slider) {
           float a = left * .55f, len = left - a - 37, f = normalized(id);
           Pen base(opacity(displayed[GridLine], 80), 3.f),
@@ -752,7 +812,8 @@ void paint(Graphics &g, float w, float h) {
         Pen indicator(accent, 3);
         g.DrawLine(&indicator, left - 7, start + (h - start) * panelTop / count,
                    left - 7,
-                   start + (h - start) * (panelTop + panelVisible) / count);
+                   start + (h - start) * min(count, panelTop + panelVisible) /
+                               count);
       }
     }
     g.Restore(entrance);
@@ -1039,7 +1100,7 @@ void paint(Graphics &g, float w, float h) {
     g.DrawImage(fallback.get(), art);
   }
   auto song = now();
-  rolling.draw(g,w,h);
+  rolling.draw(g, w, h);
   auto bar = [&](float a, float y, float len, float value,
                  function<void(float)> fn) {
     float end = a + len * clamp(value, 0.f, 1.f);
@@ -1364,6 +1425,11 @@ bool verifyQueue() {
 }
 unique_ptr<Bitmap> back;
 int locate(float a, float b) {
+  // The information button sits inside a row that is otherwise clickable.
+  if (panel == View::Sound || panel == View::Parametric)
+    for (int i = 0; i < int(hits.size()); ++i)
+      if (hits[i].guide != Guide::None && hits[i].box.Contains(a, b))
+        return i;
   for (int i = 0; i < int(hits.size()); i++)
     if (hits[i].box.Contains(a, b))
       return i;
@@ -1573,6 +1639,8 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return 0;
   }
   case WM_SIZE:
+    if (disclosure.selected != Guide::None)
+      disclosure.reveal = true;
     syncVector();
     if (searchBox) {
       ShowWindow(searchBox, prompt.open || compact || panel != View::Library
@@ -1878,7 +1946,8 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else if (hasSong())
           play(current, clamp(player.position.load() + 5000 * delta, 0,
                               max(0, now().duration - 1)));
-        NotifyWinEvent(EVENT_OBJECT_VALUECHANGE, win, OBJID_CLIENT, keyboard + 1);
+        NotifyWinEvent(EVENT_OBJECT_VALUECHANGE, win, OBJID_CLIENT,
+                       keyboard + 1);
         redraw();
         return 0;
       }
@@ -1922,7 +1991,11 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
     if (panel != View::Library) {
-      if (wp == VK_ESCAPE || wp == VK_BACK)
+      if (wp == VK_ESCAPE && disclosure.selected != Guide::None) {
+        disclosure.reset();
+        keyboard = hot = -1;
+        redraw();
+      } else if (wp == VK_ESCAPE || wp == VK_BACK)
         backPanel();
       else if (wp == VK_RETURN || wp == VK_SPACE)
         invokeOption(panelFocus);
@@ -1996,8 +2069,17 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       settings();
     return 0;
   case WM_TIMER: {
+    if (wp == 12) {
+      if (IsIconic(win) || disclosure.progress() >= 1) {
+        disclosure.opened = -1;
+        frames.stop(12);
+      }
+      redraw();
+      return 0;
+    }
     if (wp == 11) {
-      if (IsIconic(win) || secondsNow() >= signature.began + Signature::duration)
+      if (IsIconic(win) ||
+          secondsNow() >= signature.began + Signature::duration)
         signature.settle();
       redraw();
       return 0;
@@ -2069,7 +2151,8 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (!active)
       return 0;
     const bool ended = player.finished;
-    if (ended && (player.outputLost || (!player.ready && !player.error.empty()))) {
+    if (ended &&
+        (player.outputLost || (!player.ready && !player.error.empty()))) {
       // Retrying an unavailable or busy device must not discard the saved
       // position, including on a track that was removed while playing.
       interruptOutput(player.outputLost ? outputHint : player.error.c_str());
@@ -2295,19 +2378,19 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     if (shouldRestart(-1, false, 9000))
       return 106;
     restartFirst = true;
-    ARGB sampleRow[]={0xff203040,0xff405060,0};
+    ARGB sampleRow[] = {0xff203040, 0xff405060, 0};
     ARGB outputRow[2]{};
-    RollingLine::slideRow(sampleRow,outputRow,2,128);
-    if (outputRow[0]!=0xff304050 || outputRow[1]!=0x7f202830 ||
-        RollingLine::attenuate(sampleRow[0],256)!=sampleRow[0] ||
-        RollingLine::attenuate(sampleRow[0],0)!=0)
+    RollingLine::slideRow(sampleRow, outputRow, 2, 128);
+    if (outputRow[0] != 0xff304050 || outputRow[1] != 0x7f202830 ||
+        RollingLine::attenuate(sampleRow[0], 256) != sampleRow[0] ||
+        RollingLine::attenuate(sampleRow[0], 0) != 0)
       return 113;
     if (travelOffset(1, 90) != 0 || travelOffset(6, 90) != 90 ||
         travelOffset(200, 0) != 0)
       return 107;
     for (double t = 0; t < 12; t += .01) {
       auto d = travelOffset(t, 90);
-      if (d < 0 || d > 90 || abs(d - travelOffset(t+.01,90)) > .331)
+      if (d < 0 || d > 90 || abs(d - travelOffset(t + .01, 90)) > .331)
         return 108;
     }
     for (float scale : {1.f, 1.25f, 1.5f, 2.f}) {
@@ -2316,50 +2399,57 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       g.ScaleTransform(scale, scale);
       RollingLine line;
       auto draw = [&](W value, bool motion, double t) {
-        line.draw(g,value,10,42,330,23,Color(255,255,255),true,motion,t);
+        line.draw(g, value, 10, 42, 330, 23, Color(255, 255, 255), true, motion,
+                  t);
       };
-      W longTitle = L"A long recording title with a featured performer and an extended mix";
-      draw(longTitle,true,1);
+      W longTitle = L"A long recording title with a featured performer and an "
+                    L"extended mix";
+      draw(longTitle, true, 1);
       if (!line.moving() || line.offset != 0)
         return 109;
-      draw(longTitle,true,5);
+      draw(longTitle, true, 5);
       if (line.offset <= 0 || !line.glyphs)
         return 110;
-      draw(longTitle,false,6);
+      draw(longTitle, false, 6);
       if (line.moving() || line.glyphs)
         return 111;
-      draw(L"Short",true,8);
+      draw(L"Short", true, 8);
       if (line.moving() || line.advance(22))
         return 112;
     }
     // Every signature has a visible contribution, including when layered.
     Signature mark;
-    auto all=Signature::Shape{};
+    auto all = Signature::Shape{};
     all.fill(1);
-    mark.retarget(all,1,true);
-    auto halfwayMark=mark.sample(1.19);
-    if(abs(halfwayMark[0]-.5f)>.001f)return 114;
-    mark.retarget({},1.19,true);
-    if(mark.sample(1.19)!=halfwayMark || mark.sample(1.60)!=Signature::Shape{})
+    mark.retarget(all, 1, true);
+    auto halfwayMark = mark.sample(1.19);
+    if (abs(halfwayMark[0] - .5f) > .001f)
+      return 114;
+    mark.retarget({}, 1.19, true);
+    if (mark.sample(1.19) != halfwayMark ||
+        mark.sample(1.60) != Signature::Shape{})
       return 115;
     mark.settle();
-    for(size_t j=0;j<all.size();++j){
-      auto one=Signature::Shape{};
-      one[j]=1;
-      float delta=0;
-      for(int k=0;k<=120;++k){
-        float u=k/120.f;
-        delta+=abs(Signature::ordinate(u,.6f,one)-Signature::ordinate(u,.6f,{}));
+    for (size_t j = 0; j < all.size(); ++j) {
+      auto one = Signature::Shape{};
+      one[j] = 1;
+      float delta = 0;
+      for (int k = 0; k <= 120; ++k) {
+        float u = k / 120.f;
+        delta += abs(Signature::ordinate(u, .6f, one) -
+                     Signature::ordinate(u, .6f, {}));
       }
-      if(delta<.25f)return 116;
+      if (delta < .25f)
+        return 116;
     }
-    for(int mask=0;mask<128;++mask){
+    for (int mask = 0; mask < 128; ++mask) {
       Signature::Shape combination{};
-      for(size_t j=0;j<combination.size();++j)
-        combination[j]=float((mask>>j)&1);
-      for(int k=0;k<=144;++k)
-        for(int layer=-5;layer<=5;++layer)
-          if(!(abs(Signature::ordinate(k/144.f,layer/5.f,combination))<1.65f))
+      for (size_t j = 0; j < combination.size(); ++j)
+        combination[j] = float((mask >> j) & 1);
+      for (int k = 0; k <= 144; ++k)
+        for (int layer = -5; layer <= 5; ++layer)
+          if (!(abs(Signature::ordinate(k / 144.f, layer / 5.f, combination)) <
+                1.65f))
             return 117;
     }
     auto originalEffects = effects;
@@ -2624,19 +2714,21 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     effects.depth = true;
     effects.graphic = true;
     effects.bands = profiles[1];
-    signature.target=Signature::shape(effects,pure);
+    signature.target = Signature::shape(effects, pure);
     {
-      auto savedEffects=effects;
-      panel=View::Sound;
-      effects.restore=effects.clarity=effects.space=effects.balance=true;
-      signature.target=Signature::shape(effects,pure);
+      auto savedEffects = effects;
+      panel = View::Sound;
+      effects.restore = effects.clarity = effects.space = effects.balance =
+          true;
+      signature.target = Signature::shape(effects, pure);
       {
         Graphics g(&bmp);
-        paint(g,1040,700);
+        paint(g, 1040, 700);
       }
-      if(bmp.Save(L"signature.png",&png,nullptr)!=Ok)return 118;
-      effects=savedEffects;
-      signature.target=Signature::shape(effects,pure);
+      if (bmp.Save(L"signature.png", &png, nullptr) != Ok)
+        return 118;
+      effects = savedEffects;
+      signature.target = Signature::shape(effects, pure);
     }
     for (auto p :
          {View::Sound, View::Settings, View::Updates, View::Equalizer}) {
@@ -2656,6 +2748,19 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
                    &png, nullptr) != Ok)
         return 2;
     }
+    panel = View::Sound;
+    light = false;
+    updatePalette(false);
+    disclosure.toggle(Guide::Space);
+    disclosure.opened = -1;
+    {
+      Graphics g(&bmp);
+      paint(g, 1040, 700);
+    }
+    if (bmp.Save(L"space-info.png", &png, nullptr) != Ok)
+      return 119;
+    disclosure.reset();
+    panelTop = 0;
     panel = View::About;
     for (int clicks : {0, 7, 8}) {
       germanPoem = clicks == 8;
@@ -2688,6 +2793,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
                      &png, nullptr) != Ok)
         return 4;
     }
+    panel = View::Sound;
+    disclosure.toggle(Guide::Equalizer);
+    disclosure.opened = -1;
+    {
+      Graphics g(&small);
+      paint(g, 770, 550);
+    }
+    if (small.Save(L"eq-info-small.png", &png, nullptr) != Ok)
+      return 120;
+    disclosure.reset();
+    panelTop = 0;
     light = false;
     updatePalette(false);
     compact = true;
@@ -2910,6 +3026,50 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
         return 31;
       effects.depth = before;
       render();
+      auto verifyNotes = [&](int expected) {
+        auto saved = effects;
+        int checked = 0;
+        for (auto guide : {Guide::Restore, Guide::Clarity, Guide::Depth,
+                           Guide::Space, Guide::Balance, Guide::Replay,
+                           Guide::Equalizer, Guide::Parametric}) {
+          auto icon = find_if(hits.begin(), hits.end(),
+                              [&](auto &hit) { return hit.guide == guide; });
+          if (icon == hits.end())
+            continue;
+          int index = int(icon - hits.begin());
+          if (locate(icon->box.X + 18, icon->box.Y + 18) != index)
+            return false;
+          focusControl(index, false);
+          SendMessage(win, WM_KEYDOWN, VK_RETURN, 0);
+          render();
+          if (disclosure.selected != guide || effects != saved)
+            return false;
+          Accessible tree(win);
+          auto item = find_if(tree.items.begin(), tree.items.end(),
+                              [&](auto &it) { return it.guide == guide; });
+          if (item == tree.items.end() ||
+              !(item->state & STATE_SYSTEM_EXPANDED))
+            return false;
+          VARIANT key{};
+          key.vt = VT_I4;
+          key.lVal = long(item - tree.items.begin());
+          BSTR description = nullptr;
+          if (tree.get_accDescription(key, &description) != S_OK)
+            return false;
+          bool complete = SysStringLen(description) > 100;
+          SysFreeString(description);
+          if (!complete)
+            return false;
+          SendMessage(win, WM_KEYDOWN, VK_ESCAPE, 0);
+          render();
+          if (disclosure.selected != Guide::None || effects != saved)
+            return false;
+          ++checked;
+        }
+        return checked == expected;
+      };
+      if (!verifyNotes(7))
+        return 121;
       auto spaceState = [&] {
         Accessible acc(win);
         for (auto &item : acc.items)
@@ -2963,6 +3123,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
                    h.parameterIndex <= 3;
           }) != 3)
         return 24;
+      if (!verifyNotes(1))
+        return 122;
       auto q = find_if(hits.begin(), hits.end(), [](const auto &hit) {
         return hit.role == ROLE_SYSTEM_SLIDER && hit.parameterIndex == 3;
       });
@@ -3014,7 +3176,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
         if (volume == hits.end())
           return 100;
         keyboard = -1;
-        for (size_t n = 0; n < hits.size() && keyboard != volume - hits.begin(); ++n)
+        for (size_t n = 0; n < hits.size() && keyboard != volume - hits.begin();
+             ++n)
           SendMessage(win, WM_KEYDOWN, VK_TAB, 0);
         Accessible tree(win);
         VARIANT child{}, found{};

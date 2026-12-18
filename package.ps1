@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+param([switch]$SideBySide)
 $ErrorActionPreference='Stop'
 # Fail before staging if the local source bundle no longer matches the pins
 # used by the build scripts or if the reviewed codec configuration changed.
@@ -16,7 +17,8 @@ foreach($path in $libraryInputs | Select-Object -Skip 2){
  }
  if(!($pin.Line -match $digest)){throw "Source archive disagrees with build pin for $path"}
 }
-$dest='out/Lilium'
+$stage=if($SideBySide){'out/preview'}else{'out'}
+$dest=Join-Path $stage 'Lilium'
 New-Item -ItemType Directory -Force $dest | Out-Null
 $runtime=@('Lilium.exe','verify_pcm.exe','avcodec-62.dll','avformat-62.dll','avutil-60.dll','swresample-6.dll')
 foreach($name in $runtime){
@@ -64,7 +66,7 @@ foreach($item in $items){
  }
 }
 $files=$items|ForEach-Object {"Lilium/$_"}
-tar.exe -a -cf $archive -C out @files
+tar.exe -a -cf $archive -C $stage @files
 if($LASTEXITCODE){throw 'Archive creation failed'}
 $check=Join-Path (Resolve-Path build) ('verify-'+[guid]::NewGuid())
 Expand-Archive -LiteralPath $archive -DestinationPath $check

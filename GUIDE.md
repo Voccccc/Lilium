@@ -26,6 +26,8 @@ Open **Acoustics** beside Volume. Try **Warm**, **Vocals** or **Bright** in Equa
 
 When Windows sends a sleep notification or your selected output becomes unavailable, Lilium keeps your place. After waking or reconnecting, press Play. If the device still shows **Disconnected**, select it again under **Settings → Audio output**. A different USB port can give the same device a new Windows ID.
 
+Select the circled **i** beside a feature to read how it works, when to try it and what to listen for. You can also use Tab and Enter. Press Escape or select the icon again to close the explanation. Reading it leaves the sound unchanged.
+
 The fine lines in the Acoustics header reflect your settings. Restore adds small ripples, Clarity tightens the contours, Depth fills them out, Space spreads them wider and Balance smooths them. The design shows your choices without measuring audio. Pure returns it to the neutral shape.
 
 For headphones, try **Acoustics → Space** in Shared mode. It gently adjusts stereo detail according to the recording. A mono voice or a very wide recording may sound unchanged. Space starts off. Your preference is saved and Pure bypasses it. [How Space works](SPACE.md)
