@@ -2,6 +2,10 @@
 
 Windows x64 release configuration, local testing build. Distribution and hardware sign-off remain open. The numbered commits describe implemented work. See [benchmarks](BENCHMARKS.md) for individual measurements and [Acoustics](ACOUSTICS.md) for provenance and validation limits.
 
+## Scarlett Solo 4th Gen testing
+
+Shared and Pure queue edits passed on the Solo at 48 kHz after cycling the rate and setting a 256-sample buffer. Pure accepted 16-bit and 24-bit stereo at 48 kHz. Testing 44.1 kHz Pure requires another run with the device at that rate. The earlier startup failure remains unexplained. See [measurements](BENCHMARKS.md) for the distinction between submitted samples and physical output.
+
 ## Alpha 6
 
 The seven-click About scene reveals a vector portrait and bilingual verse. Click the verse to finish immediately. Session saves now replace settings and queue together. If saving fails on close, retry, keep the app open or close with the previous saved session.

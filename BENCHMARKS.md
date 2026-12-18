@@ -387,3 +387,18 @@ Six Release CTest cases passed. The default-output integration run stopped at th
 After USB reconnection at 48 kHz the standalone client still returned 0x8007054F at initialization in Shared and in 16-bit and 24-bit Pure with both event and timer scheduling. Windows exposed the analogue inputs only. No loopback was captured.
 
 On the same machine the Realtek control completed 18 Shared and 12 Pure queue-edit cases at 44.1 and 48 kHz with exact packet comparisons and zero drops. Pure rejected 32-bit input at both rates. These are Realtek results only.
+
+## Scarlett Solo 4th Gen · 48 kHz retest
+
+The user cycled the interface to 44.1 kHz and back to 48 kHz and reported a 256-sample driver buffer. Windows confirmed the 48 kHz mix and the standalone client opened successfully. The change combined two actions, so this run cannot isolate the cause of the earlier failure. The driver setting is separate from the WASAPI event buffer.
+
+| Mode | Stereo source formats | Exact edit cases | Content frames | Transitions | Drops |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Shared | 44.1 and 48 kHz, 16/24/32-bit | 18/18 | 1,040,475 | 36 | 0 |
+| Pure | 48 kHz, 16/24-bit | 6/6 | 361,450 | 12 | 0 |
+
+The edits removed the playing track, the next track, or the playing track and two successors. A separate Pure comparison with volume at zero, visualization enabled and effects requested matched 240,274 content frames per accepted bit depth across two files. The final packet had 1,646 zero frames after the content in each run. Pure rejected 44.1 kHz and 32-bit sources at this setting without converting them.
+
+These comparisons end at the WASAPI submission buffer. Shared playback can undergo Windows mixing and rate conversion. Only analogue Focusrite inputs were exposed to Windows. No interface loopback or physical output was captured.
+
+The Scarlett passed all six Release CTest cases and the device and integration suite completed on the selected output. The 60-second muted FLAC playback recorded zero starvation observations and a sampled peak of 24,508 KiB. Six subsequent standalone Shared initializations succeeded. Native idle with 100,004 tracks at 1309 × 917 measured 38,692 KiB.
