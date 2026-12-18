@@ -32,6 +32,15 @@ With an explicit endpoint, a Pure format rejected before the first case is liste
 
 For the muted regression suite, use `./regression.ps1 -PlaybackID $id` with the same ID. Both the device test and the integration benchmark use this output. Omitting the parameter keeps the Windows default.
 
+## Scarlett Solo return test
+
+Build the optional diagnostic with `cmake --build build --target scarlett_test`. Run `./build/scarlett_test.exe --self-test` for synthetic comparisons without audio hardware. The diagnostic stays out of the portable player. It expects the English Focusrite endpoint names and stereo 44.1 kHz. Use the last component of each AudioEndpoint instance ID, including the braces. Enumerate inputs as well as outputs by omitting the playback filter above.
+
+Run from an empty test directory. A hardware run writes a one-second reference WAV and keeps the captured audio in memory only. Set hardware listening levels low, stop other playback and disable monitoring. Use 16 and 24 in separate runs.
+
+- For digital testing, select Audio capture in Focusrite Control 2 and expose Loopback L + R in Focusrite Notifier. In the Loopback mix, turn both analogue faders all the way down and set Playback 1–2 to 0 dB. Run `scarlett_test.exe --digital <output-id> <loopback-id> 16`. Pure playback returns via the interface mixer and shared Windows capture. After alignment the test compares every sample without adjusting gain. Only zero mismatches pass.
+- For physical testing, disconnect speakers and headphones. Turn output and gain down and disable Direct Monitor, software monitoring and INST before cabling. Connect rear L to front line input 1 using a ¼-inch TRS cable. Bring the output up gradually. Use `scarlett_test.exe --left <output-id> <analogue-pair-id> 16`. Turn output down before moving the cable to R and repeat with `--right`. The test reads channel 1 only. It checks for the expected signal in each 100 ms interval using a correlation threshold of 0.85 and rejects near-clipping peaks. This is a signal-path check. It cannot establish digital sample equality or calibrated distortion.
+
 ## Architecture
 
 * audio.hpp owns FFmpeg input, sample packing, device enumeration and WASAPI output. A producer feeds a bounded single-producer single-consumer PCM ring. Rendering reads atomics and copies samples. Shared output applies volume and clamps peaks. Pure uses integer interleaving and packing only. endpoint.hpp negotiates formats, handles aligned buffers and fills WASAPI packets. The worker waits for WASAPI events, and requests MMCSS audio scheduling.

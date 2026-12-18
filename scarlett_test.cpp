@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Opt-in Scarlett test only. No monitoring and no recording to disk.
+#include "audio.hpp"
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+
+namespace {
+using Samples = vector<float>;
+constexpr unsigned rate = 44100;
+Samples signalFor(unsigned bits) {
+  Samples result;
+  uint32_t seed = 0x913a3;
+  int last[2]{};
+  for (unsigned i = 0; i < 2 * rate; i++) {
+    seed ^= seed << 13;
+    seed ^= seed >> 17;
+    seed ^= seed << 5;
+    int v = int(seed % 255) - 127;
+    // Smooth the edges and keep both channels below -48 dBFS.
+    last[i % 2] = (last[i % 2] * 3 + v) / 4;
+    int value = last[i % 2] * 256;
+    if (bits == 24)
+      value += int(seed >> 24) - 128;
+    result.push_back(float(value) / 8388608.f);
+  }
+  return result;
+}
+void writeSignal(const W &path, const Samples &ref, unsigned bits) {
+  unsigned block = bits / 4, bytes = rate * block;
+  uint32_t header[] = {
+      0x46464952, 36 + bytes,   0x45564157,           0x20746d66, 16,   131073,
+      rate,       rate * block, (bits << 16) | block, 0x61746164, bytes};
+  ofstream f(fs::path(path), ios::binary);
+  f.write((char *)header, 44);
+  for (float x : ref) {
+    int32_t v = int(x * (1u << (bits - 1)));
+    f.write((char *)&v, bits / 8);
+  }
+  f.close();
+  if (!f)
+    throw L"Cannot write test fixture";
+}
+bool measure(const Samples &ref, const Samples &got, bool analog,
+             int side = 0) {
+  size_t step = analog ? 1 : 2;
+  if (got.size() < step * rate)
+    return false;
+  double best = -1;
+  size_t offset = 0;
+  auto correlation = [&](size_t at, size_t first, size_t count) {
+    double xx = 0, xy = 0, yy = 0;
+    for (size_t i = first; i < first + count; i++) {
+      double x = ref[2 * i + side], y = got[at + i * step];
+      xx += x * x;
+      xy += x * y;
+      yy += y * y;
+    }
+    return yy > 0 && xx > 0 ? xy / sqrt(xx * yy) : 0.;
+  };
+  for (size_t at = 0; at + step * rate <= got.size(); at += step) {
+    double c = correlation(at, 1000, 512);
+    if (c > best) {
+      best = c;
+      offset = at;
+    }
+  }
+  printf("Return starts at capture frame %zu, correlation %.6f\n",
+         offset / step, correlation(offset, 0, rate));
+  if (analog) {
+    double worst = 1, peak = 0;
+    for (size_t i = 0; i < rate; i += 4410)
+      worst = min(worst, correlation(offset, i, 4410));
+    for (size_t i = 0; i < rate; i++)
+      peak = max(peak, abs(double(got[offset + i])));
+    printf(
+        "Analogue path only: minimum 100 ms correlation %.5f, peak %.2f dBFS\n",
+        worst, 20 * log10(max(peak, 1e-12)));
+    return worst > .85 && peak < .999;
+  }
+  size_t mismatch = 0;
+  double peakError = 0, energy = 0, cross = 0;
+  size_t withinOne = 0;
+  for (size_t i = 0; i < ref.size(); i++) {
+    double error = abs(double(ref[i]) - got[offset + i]);
+    mismatch += error != 0;
+    withinOne += error <= 1.0 / 8388608;
+    energy += double(ref[i]) * ref[i];
+    cross += double(ref[i]) * got[offset + i];
+    peakError = max(peakError, error);
+  }
+  printf("Digital loopback: %zu / %zu differing samples, maximum absolute "
+         "error %.10g\n",
+         mismatch, ref.size(), peakError);
+  if (mismatch)
+    printf("Estimated linear gain %.9f, %zu samples within one 24-bit step. "
+           "Comparison used no correction.\n",
+           cross / energy, withinOne);
+  return mismatch == 0;
+}
+int selfTest() {
+  for (unsigned bits : {16, 24}) {
+    auto ref = signalFor(bits);
+    Samples got(750, 0);
+    got.insert(got.end(), ref.begin(), ref.end());
+    if (!measure(ref, got, false))
+      return 1;
+    got.back() += 1.f / 8388608;
+    if (measure(ref, got, false))
+      return 2;
+    Samples left(375, 0);
+    for (unsigned i = 0; i < rate; i++)
+      left.push_back(ref[2 * i] * .125f);
+    if (!measure(ref, left, true) || measure(ref, left, true, 1))
+      return 3;
+    fill(left.begin(), left.end(), 0);
+    if (measure(ref, left, true) || measure(ref, left, false))
+      return 4;
+  }
+  return 0;
+}
+ComPtr<IMMDevice> selected(const W &id, EDataFlow direction, const W &name) {
+  ComPtr<IMMDevice> d;
+  check(enumerator()->GetDevice(id.c_str(), &d));
+  ComPtr<IMMEndpoint> end;
+  check(d.As(&end));
+  EDataFlow flow;
+  check(end->GetDataFlow(&flow));
+  ComPtr<IPropertyStore> props;
+  check(d->OpenPropertyStore(STGM_READ, &props));
+  PROPVARIANT val{};
+  check(props->GetValue(PKEY_Device_FriendlyName, &val));
+  bool ok = flow == direction && val.vt == VT_LPWSTR && name == val.pwszVal;
+  PropVariantClear(&val);
+  if (!ok)
+    throw L"Unexpected Focusrite endpoint";
+  return d;
+}
+ComPtr<IAudioClient> client(IMMDevice *d) {
+  ComPtr<IAudioClient> a;
+  check(d->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
+                    (void **)a.GetAddressOf()));
+  WAVEFORMATEX *m = nullptr;
+  check(a->GetMixFormat(&m));
+  bool ok = m->nSamplesPerSec == rate && m->nChannels == 2;
+  CoTaskMemFree(m);
+  if (!ok)
+    throw L"Expected 44.1 kHz stereo";
+  return a;
+}
+int run(const W &mode, const W &out, const W &input, unsigned bits) {
+  bool analog = mode != L"--digital";
+  auto render = selected(out, eRender, L"Speakers (Focusrite USB Audio)");
+  client(render.Get());
+  auto mic = selected(input, eCapture,
+                      analog ? L"Analogue 1 + 2 (Focusrite USB Audio)"
+                             : L"Loopback L + R (Focusrite USB Audio)");
+  auto a = client(mic.Get());
+  auto fmt = endpoint::format(rate, 2, 32, false, true);
+  check(a->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 1000000, 0, &fmt.Format,
+                      nullptr));
+  ComPtr<IAudioCaptureClient> capture;
+  check(a->GetService(IID_PPV_ARGS(&capture)));
+  auto ref = signalFor(bits);
+  W path = L"return-probe-" + to_wstring(bits) + L".wav";
+  if (fs::exists(path))
+    throw L"Run in a fresh test directory";
+  writeSignal(path, ref, bits);
+  Samples got;
+  got.reserve(8 * rate);
+  Player p;
+  check(a->Start());
+  ULONGLONG start = GetTickCount64(), end = start + 3500;
+  bool started = false, finished = false, gap = false;
+  while (GetTickCount64() < end) {
+    if (!started && GetTickCount64() - start >= 200) {
+      p.play(path, out, true, 0);
+      started = true;
+    }
+    if (started && !finished && p.finished) {
+      finished = true;
+      end = min(end, GetTickCount64() + 400);
+    }
+    UINT32 n = 0;
+    check(capture->GetNextPacketSize(&n));
+    if (!n) {
+      Sleep(2);
+      continue;
+    }
+    BYTE *data = nullptr;
+    DWORD flags = 0;
+    check(capture->GetBuffer(&data, &n, &flags, nullptr, nullptr));
+    if (!got.empty() && (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY))
+      gap = true;
+    auto b = reinterpret_cast<const float *>(data);
+    // For the cable test discard input 2 (XLR) without reading it.
+    for (unsigned i = 0; i < 2 * n; i += analog ? 2 : 1)
+      got.push_back(flags & AUDCLNT_BUFFERFLAGS_SILENT ? 0.f : b[i]);
+    check(capture->ReleaseBuffer(n));
+  }
+  check(a->Stop());
+  p.cancel();
+  printf("%u-bit Pure: %llu frames, %d playback drops, capture discontinuity "
+         "%d, %s\n",
+         bits, (unsigned long long)p.tail.load(), p.drops.load(), gap,
+         utf(p.error).c_str());
+  if (!finished || !p.ready || !p.error.empty() || p.tail != rate || p.drops ||
+      gap)
+    return 5;
+  return measure(ref, got, analog, mode == L"--right") ? 0 : 6;
+}
+} // namespace
+int wmain(int argc, wchar_t **argv) {
+  if (argc == 2 && W(argv[1]) == L"--self-test")
+    return selfTest();
+  if (argc != 5 ||
+      (W(argv[1]) != L"--left" && W(argv[1]) != L"--right" &&
+       W(argv[1]) != L"--digital") ||
+      (W(argv[4]) != L"16" && W(argv[4]) != L"24"))
+    return 10;
+  if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)))
+    return 11;
+  int rc = 12;
+  try {
+    rc = run(argv[1], argv[2], argv[3], _wtoi(argv[4]));
+  } catch (long hr) {
+    printf("Windows audio error 0x%08lx\n", hr);
+  } catch (const wchar_t *message) {
+    printf("%s\n", utf(message).c_str());
+  } catch (...) {
+    puts("Test failed");
+  }
+  CoUninitialize();
+  return rc;
+}

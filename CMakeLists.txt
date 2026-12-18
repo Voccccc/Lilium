@@ -57,3 +57,5 @@ add_executable(queue_packet_test WIN32 EXCLUDE_FROM_ALL main.cpp windows_session
 target_compile_definitions(queue_packet_test PRIVATE TAGLIB_STATIC LILIUM_PACKET_TEST)
 target_include_directories(queue_packet_test PRIVATE deps/tag/include deps/tag/include/taglib)
 target_link_libraries(queue_packet_test PRIVATE $<TARGET_PROPERTY:Lilium,LINK_LIBRARIES>)
+add_executable(scarlett_test EXCLUDE_FROM_ALL scarlett_test.cpp)
+target_link_libraries(scarlett_test PRIVATE avrt)
