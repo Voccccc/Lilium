@@ -368,10 +368,7 @@ static_assert(std::size(german) == std::size(english));
 
 double started = 0, nextPaint = 0;
 constexpr double fadeOut = .34, reveal = .88, letter = .032, credit = .85;
-float ease(double v) {
-  float t = clamp(float(v), 0.f, 1.f);
-  return t * t * (3 - 2 * t);
-}
+
 double elapsed() { return started ? secondsNow() - started : 1e6; }
 void finish() {
   started = nextPaint = 0;
@@ -407,7 +404,7 @@ Page layout(double time, bool de) {
     at += length * letter;
     at += (i == 3 || i == 6 || i == 14 || i == 19 || i == 21) ? .46 : .095;
   }
-  page.attribution = ease((time - at) / credit);
+  page.attribution = motionEase((time - at) / credit);
   return page;
 }
 } // namespace verse

@@ -29,6 +29,36 @@ constexpr const wchar_t *profileNames[] = {L"Flat", L"Warm", L"Vocals",
                                            L"Bright"};
 constexpr const wchar_t *bandLabels[] = {L"31", L"62", L"125", L"250", L"500",
                                          L"1k", L"2k", L"4k",  L"8k",  L"16k"};
+// The DSP gets one preset change. Only the painted positions interpolate.
+struct PresetSlide {
+  array<float, 10> from{};
+  double start = -1;
+  static constexpr double duration = .24;
+  auto values(double now) const {
+    auto v = effects.bands;
+    if (start >= 0 && now < start + duration) {
+      float t = motionEase((now - start) / duration);
+      for (size_t i = 0; i < v.size(); ++i)
+        v[i] = from[i] + (v[i] - from[i]) * t;
+    }
+    return v;
+  }
+  void finish() {
+    if (start >= 0)
+      frames.stop(9);
+    start = -1;
+  }
+  void select(int k, double now, bool animate) {
+    from = values(now);
+    effects.bands = profiles[k];
+    effects.graphic = true;
+    if (animate && from != effects.bands) {
+      start = now;
+      frames.start(9);
+    } else
+      finish();
+  }
+} presetSlide;
 float sliderPosition(float a, float b) {
   return clamp(dragKind >= 10
                    ? 1.f - (b - dragBounds.Y - 8) / (dragBounds.Height - 16)
@@ -54,6 +84,7 @@ void adjust(int i, float f) {
     return;
   }
   if (i >= 10) {
+    presetSlide.finish();
     effects.bands[i - 10] = roundf(f * 24) - 12;
     effects.graphic = true;
     return;
@@ -88,6 +119,7 @@ void openPanel(View p) {
   if (p == View::Sound && panel != View::Equalizer && panel != View::Sound)
     soundParent = panel;
   if (p != panel) {
+    presetSlide.finish();
     verse::finish();
     logoClicks = 0;
     startMotion(p != View::Library && p != View::About ? 8 : 0);

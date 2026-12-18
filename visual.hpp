@@ -59,7 +59,7 @@ public:
             MWMO_INPUTAVAILABLE);
         if (result == (timer ? WAIT_OBJECT_0 : WAIT_TIMEOUT)) {
           schedule();
-          for (int id : {2, 4, 5, 6, 7, 8})
+          for (int id : {2, 4, 5, 6, 7, 8, 9})
             if (mask & (1u << id))
               SendMessage(win, WM_TIMER, id, 0);
           UpdateWindow(win);
@@ -97,6 +97,10 @@ bool motionAllowed() {
   BOOL on = FALSE;
   SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, &on, 0);
   return on;
+}
+float motionEase(double v) {
+  float t = clamp(float(v), 0.f, 1.f);
+  return t * t * (3 - 2 * t);
 }
 double motionStart = 0;
 float slide = 0, tabFrom = 0;

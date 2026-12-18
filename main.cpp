@@ -518,9 +518,9 @@ void paint(Graphics &g, float w, float h) {
         }
       }
       if (verse::started && elapsed < verse::reveal) {
-        float a = leaving ? verse::ease(elapsed / verse::fadeOut)
-                          : 1 - verse::ease((elapsed - verse::fadeOut) /
-                                            (verse::reveal - verse::fadeOut));
+        float a = leaving ? motionEase(elapsed / verse::fadeOut)
+                          : 1 - motionEase((elapsed - verse::fadeOut) /
+                                           (verse::reveal - verse::fadeOut));
         SolidBrush veil(opacity(bg, BYTE(255 * a)));
         g.FillRectangle(&veil, 60.f, 10.f, left - 120, 52.f);
         g.FillRectangle(&veil, 0.f, 62.f, left, h - 62);
@@ -586,8 +586,7 @@ void paint(Graphics &g, float w, float h) {
         float a = margin + cell * k;
         bool currentPreset = effects.bands == profiles[k];
         hit(a, 133, cell, 38, [k] {
-          effects.bands = profiles[k];
-          effects.graphic = true;
+          presetSlide.select(k, secondsNow(), motionAllowed());
           applyTone();
         });
         hits.back().name = profileNames[k];
@@ -609,9 +608,10 @@ void paint(Graphics &g, float w, float h) {
               true);
       }
       label(L"dB", margin - 5, top - 26, 30, 11, sub, true);
+      auto shownBands = presetSlide.values(secondsNow());
       for (int k = 0; k < 10; k++) {
         float center = plotStart + step * (k + .5f), v = effects.bands[k],
-              y = top + (bottom - top) * (12 - v) / 24;
+              y = top + (bottom - top) * (12 - shownBands[k]) / 24;
         Color tone = effects.graphic ? accent : sub;
         Pen base(opacity(displayed[GridLine], 75), 3), level(tone, 3);
         g.DrawLine(&base, center, top, center, bottom);
@@ -1937,6 +1937,13 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       settings();
     return 0;
   case WM_TIMER:
+    if (wp == 9) {
+      if (panel != View::Equalizer || IsIconic(win) ||
+          secondsNow() >= presetSlide.start + PresetSlide::duration)
+        presetSlide.finish();
+      redraw();
+      return 0;
+    }
     if (wp == 8) {
       if (IsIconic(win))
         verse::finish();
@@ -2190,6 +2197,23 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   if (W(args).starts_with(L"--bench-device {0.0.0."))
     return benchmark(began, false, W(args).substr(wcslen(L"--bench-device ")));
   if (W(args) == L"--verify-controls") {
+    auto originalEffects = effects;
+    presetSlide.select(0, 1, false);
+    presetSlide.select(1, 1, true);
+    auto halfway = presetSlide.values(1.12);
+    if (abs(halfway[0] - 1.5f) > .001f || effects.bands != profiles[1])
+      return 91;
+    presetSlide.select(2, 1.12, true);
+    if (presetSlide.values(1.12) != halfway ||
+        presetSlide.values(1.37) != profiles[2])
+      return 92;
+    adjust(10, .5f);
+    if (presetSlide.start >= 0 || presetSlide.values(1.13)[0] != 0)
+      return 93;
+    presetSlide.select(3, 2, false);
+    if (presetSlide.values(2) != profiles[3])
+      return 94;
+    effects = originalEffects;
 
     // Exercise a half-finished fade and a reversal without sleeping.
     if (!dynamicColor)
