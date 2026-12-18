@@ -612,6 +612,11 @@ struct Player {
           HANDLE events[] = {control.h, stream.wake.h},
                  initial[] = {control.h, dataReady.h};
           uint64_t previous = 0;
+          // Some USB drivers mute the first packet or discard queued output
+          // on Stop. Prime only the initial stream and drain only at EOF.
+          // Neither guard advances the source timeline or separates tracks.
+          unsigned prime = pure ? 2 : 0;
+          unsigned drain = pure ? (rate / 8 + size - 1) / size : 0;
           while (!stop) {
             if (paused) {
               if (running)
@@ -647,11 +652,26 @@ struct Player {
                 int((played - (track ? boundaries[track - 1].load() : 0)) *
                     1000 / rate);
             advance = track;
-            if (end && !avail && !pad && played == t)
-              break;
+            if (end && !avail && !pad && played == t) {
+              if (!running || !drain)
+                break;
+              --drain;
+            }
             if (!running && !end && avail < int(size)) {
               reading = false;
               WaitForMultipleObjects(2, initial, FALSE, INFINITE);
+              continue;
+            }
+            if (prime) {
+              BYTE *out;
+              check(render->GetBuffer(size, &out));
+              check(render->ReleaseBuffer(size, AUDCLNT_BUFFERFLAGS_SILENT));
+              --prime;
+              reading = false;
+              if (!running) {
+                check(a->Start());
+                running = true;
+              }
               continue;
             }
             if (running && !end &&

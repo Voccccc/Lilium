@@ -27,7 +27,7 @@ Samples signalFor(unsigned bits) {
   return result;
 }
 void writeSignal(const W &path, const Samples &ref, unsigned bits) {
-  unsigned block = bits / 4, bytes = rate * block;
+  unsigned block = bits / 4, bytes = unsigned(ref.size() / 2) * block;
   uint32_t header[] = {
       0x46464952, 36 + bytes,   0x45564157,           0x20746d66, 16,   131073,
       rate,       rate * block, (bits << 16) | block, 0x61746164, bytes};
@@ -185,7 +185,9 @@ float unpack24(const BYTE *p) {
   return (int32_t(raw ^ 0x800000) - 0x800000) / 8388608.f;
 }
 int run(const W &mode, const W &out, const W &input, unsigned bits) {
-  bool exclusive = mode == L"--digital-exclusive";
+  bool split = mode == L"--split" || mode == L"--split-exclusive";
+  bool exclusive =
+      mode == L"--digital-exclusive" || mode == L"--split-exclusive";
   bool analog = mode == L"--left" || mode == L"--right";
   auto render = selected(out, eRender, L"Speakers (Focusrite USB Audio)");
   client(render.Get());
@@ -206,7 +208,18 @@ int run(const W &mode, const W &out, const W &input, unsigned bits) {
   W path = L"return-probe-" + to_wstring(bits) + L".wav";
   if (fs::exists(path))
     throw L"Run in a fresh test directory";
-  writeSignal(path, ref, bits);
+  vector<W> next;
+  if (split) {
+    W second = path + L"-second.wav";
+    if (fs::exists(second))
+      throw L"Run in a fresh test directory";
+    // Compare the entire original signal across an unaligned file boundary.
+    auto splice = ref.begin() + 2 * 22079;
+    writeSignal(path, Samples(ref.begin(), splice), bits);
+    writeSignal(second, Samples(splice, ref.end()), bits);
+    next.push_back(second);
+  } else
+    writeSignal(path, ref, bits);
   Samples got;
   got.reserve(8 * rate);
   Player p;
@@ -215,7 +228,7 @@ int run(const W &mode, const W &out, const W &input, unsigned bits) {
   bool started = false, finished = false, gap = false;
   while (GetTickCount64() < end) {
     if (!started && GetTickCount64() - start >= 200) {
-      p.play(path, out, true, 0);
+      p.play(path, out, true, 0, 0, 0, next);
       started = true;
     }
     if (started && !finished && p.finished) {
@@ -251,7 +264,7 @@ int run(const W &mode, const W &out, const W &input, unsigned bits) {
          bits, (unsigned long long)p.tail.load(), p.drops.load(), gap,
          utf(p.error).c_str());
   if (!finished || !p.ready || !p.error.empty() || p.tail != rate || p.drops ||
-      gap)
+      p.advance != int(split) || gap)
     return 5;
   return measure(ref, got, analog, mode == L"--right") ? 0 : 6;
 }
@@ -261,7 +274,8 @@ int wmain(int argc, wchar_t **argv) {
     return selfTest();
   if (argc != 5 ||
       (W(argv[1]) != L"--left" && W(argv[1]) != L"--right" &&
-       W(argv[1]) != L"--digital" && W(argv[1]) != L"--digital-exclusive") ||
+       W(argv[1]) != L"--digital" && W(argv[1]) != L"--digital-exclusive" &&
+       W(argv[1]) != L"--split" && W(argv[1]) != L"--split-exclusive") ||
       (W(argv[4]) != L"16" && W(argv[4]) != L"24"))
     return 10;
   if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)))

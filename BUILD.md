@@ -43,6 +43,8 @@ Run from an empty test directory. A hardware run writes a one-second reference W
 
 For a separate digital check, use `--digital-exclusive` in place of `--digital` to request packed 24-bit exclusive capture from the same loopback endpoint. This bypasses the shared capture mixer. Playback bit depth still comes from the final argument. A nonzero comparison result remains a failure even if a later portion aligns at a different offset. The extra diagnostic lists the relative offsets of exact 256-frame blocks at 100 ms intervals. No frames are adjusted to obtain a pass.
 
+Use `--split` or `--split-exclusive` to exercise a gapless change of file with shared or exclusive capture. The first file has 22,079 frames and the second has 22,021. The comparison still expects the same uninterrupted 44,100-frame source, including its first and last samples. The test also requires exactly one track advance.
+
 The Solo also accepts a ¼-inch TS guitar cable for the single-channel analogue check. It is unbalanced, so the returned level and noise can differ from TRS.
 
 ## Architecture

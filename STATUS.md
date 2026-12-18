@@ -4,6 +4,8 @@ Windows x64 release configuration, local testing build. Distribution and hardwar
 
 ## Scarlett Solo 4th Gen testing
 
+Pure playback passed the Solo's internal digital loopback comparison at 44.1 kHz with 16-bit and 24-bit stereo, including a gapless file transition. This covers the digital return path. Analogue outputs require a separate cable test. Pure now starts each new stream with two silent device buffers and allows queued samples to finish before the stream closes. Compatible tracks sharing the stream incur no extra wait between them.
+
 Shared and Pure queue edits passed on the Solo at both 44.1 and 48 kHz with a reported 256-sample driver buffer. Pure accepted 16-bit and 24-bit stereo at the selected device rate. The earlier startup failure remains unexplained. See [measurements](BENCHMARKS.md) for the distinction between submitted samples and physical output.
 
 Windows reported a different playback endpoint ID between runs. A saved selection tied to the inactive ID can show Disconnected. Select the current Scarlett in Settings → Audio output, or use Default output if Windows already routes music to the Scarlett.

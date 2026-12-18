@@ -419,3 +419,20 @@ All six Release CTest cases and the Scarlett regression suite passed. Muted 60-s
 ## Scarlett Solo · first internal loopback run
 
 At 44.1 kHz, Pure playback returned through the Solo Loopback L + R endpoint using shared float capture. The Focusrite loopback mix had playback at 0 dB and both analogue faders down. The one-second probes each submitted 44,100 stereo frames. The first 16-bit comparison differed in 7,896 of 88,200 samples and the first 24-bit comparison differed in 27,979. Both failed. Neither the player nor the capture API flagged a drop. Subsequent shared and exclusive opens returned 0x8007054F. The failure location is unresolved. These captures do not include the output converters or line sockets.
+
+## Scarlett Solo · 44.1 kHz stream boundaries
+
+After reconnection, all four initial digital captures differed. Every changed stereo frame was silent on both channels. With exclusive capture the first difference was at frame 40,572 for 16-bit playback and 40,307 for 24-bit playback. A trial that extended the end of the stream by 150 ms produced exact exclusive returns. With shared capture the first 882 frames still came back silent at both bit depths.
+
+Pure now primes each new stream with two silent endpoint buffers and drains at natural EOF for at least 125 ms rounded up to whole buffers. These waits add latency when opening and closing a Pure stream, including after a seek that reopens output. They do not advance the source position or insert silence at a compatible gapless boundary. Cancellation bypasses the remaining drain.
+
+| Pure playback | Shared float loopback capture | Exclusive 24-bit loopback capture |
+| --- | --- | --- |
+| 16-bit single file | 0 differences | 0 differences |
+| 24-bit single file | 0 differences | 0 differences |
+| 16-bit two files | 0 differences | 0 differences |
+| 24-bit two files | 0 differences | 0 differences |
+
+Each comparison covered the full 88,200 samples after frame alignment with no gain correction. The split cases changed files after 22,079 frames and compared the entire return against one continuous reference. No render drops or capture discontinuities were flagged. Results apply to these quiet signals at 44.1 kHz through Loopback L + R. Physical line output, other rates and the intermittent Windows initialization error are separate checks.
+
+The updated build passed six Release CTest cases, the muted integration suite and all 18 Shared and six supported Pure queue-edit comparisons at the WASAPI boundary. Native idle working set was 38,564 KiB at 1309 × 917 with 100,004 tracks.
