@@ -184,9 +184,7 @@ void togglePure() {
 }
 W number(float x) {
   wchar_t b[30];
-  swprintf(b, 30, L"%.2g", x);
-  if (x >= 100)
-    return to_wstring(int(x));
+  swprintf(b, 30, L"%.6g", x);
   return b;
 }
 W buildOptions() {

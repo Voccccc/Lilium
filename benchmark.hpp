@@ -60,7 +60,7 @@ inline int checkSessionFull() {
   }
 }
 inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
-                     bool spaceLibrary = false) {
+                     bool spaceLibrary = false, bool endurance = false) {
   ofstream log(player.visualize ? "vector-benchmark.txt"
                : soak           ? "soak.txt"
                                 : "measurements.txt");
@@ -240,11 +240,13 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
     if (spaceLibrary)
       loadLargeLibrary();
     vector<W> next(soak ? 0 : 5, now().path);
+    if (endurance)
+      next.assign(299, L"test.flac");
     active = true;
     auto begin = GetTickCount64();
     double cpu = cpuTime();
-    player.play(soak ? L"minute.flac" : now().path, device, false, 0, 0, 0,
-                next, effects);
+    player.play(endurance ? L"test.flac" : soak ? L"minute.flac" : now().path,
+                device, false, 0, 0, 0, next, effects);
     size_t peak = 0;
     Bitmap display(1040, 700);
     {
@@ -258,7 +260,7 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
       cadence.start(5);
     int last = 0;
     while (!player.finished &&
-           GetTickCount64() - begin < (soak ? 68000 : 10000)) {
+           GetTickCount64() - begin < (endurance ? 320000 : soak ? 68000 : 10000)) {
       {
         Graphics g(&display);
         if (last != player.advance) {
@@ -288,7 +290,9 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
         << utf(player.error) << endl;
     frame(true);
     if (soak) {
-      if (!player.error.empty() || player.position != 60000)
+      if (!player.finished || !player.error.empty() ||
+          player.position != (endurance ? 1000 : 60000) ||
+          player.advance != (endurance ? 299 : 0))
         return 7;
       if (spaceLibrary) {
         if (!(player.live.mask() & 32) || player.drops)

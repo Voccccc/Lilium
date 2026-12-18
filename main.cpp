@@ -685,6 +685,10 @@ void paint(Graphics &g, float w, float h) {
                              (o.value == 1   ? L" On"
                               : o.value == 0 ? L" Off"
                                              : L"");
+        if (o.action && o.value >= 0) {
+          hits.back().role = ROLE_SYSTEM_CHECKBUTTON;
+          hits.back().check = o.value;
+        }
         if (i == panelFocus) {
           Pen focus(accent, 2);
           g.DrawLine(&focus, 18.f, mid - 16, 18.f, mid + 16);
@@ -1850,7 +1854,12 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         int i = hits[keyboard].parameterIndex;
         if (i == 4)
           player.volume = clamp(player.volume.load() + 5 * delta, 0, 100);
-        else if (i)
+        else if (i == 3) {
+          // A fixed normalized step rounds back to 0.1 at the bottom of Q.
+          effects.q = clamp((roundf(effects.q * 10) + delta) / 10, .1f, 20.f);
+          effects.eq = true;
+          applyTone();
+        } else if (i)
           hits[keyboard].fn(clamp(normalized(i) + delta * (i >= 10  ? 1.f / 24
                                                            : i == 5 ? .1f
                                                                     : .02f),
@@ -1858,6 +1867,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else if (hasSong())
           play(current, clamp(player.position.load() + 5000 * delta, 0,
                               max(0, now().duration - 1)));
+        NotifyWinEvent(EVENT_OBJECT_VALUECHANGE, win, OBJID_CLIENT, keyboard + 1);
         redraw();
         return 0;
       }
@@ -2220,6 +2230,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     return checkSessionFull();
   if (W(args) == L"--soak")
     return benchmark(began, true);
+  if (W(args) == L"--endurance")
+    return benchmark(began, true, {}, true, true);
   if (W(args) == L"--soak-space")
     return benchmark(began, true, {}, true);
 #ifdef LILIUM_PACKET_TEST
@@ -2778,10 +2790,19 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
         return 31;
       effects.depth = before;
       render();
-      if (entries[3].name != L"Space" || effects.space)
+      auto spaceState = [&] {
+        Accessible acc(win);
+        for (auto &item : acc.items)
+          if (item.role == ROLE_SYSTEM_CHECKBUTTON &&
+              item.name.starts_with(L"Space "))
+            return int(bool(item.state & STATE_SYSTEM_CHECKED));
+        return -1;
+      };
+      if (spaceState() != 0 || entries[3].name != L"Space" || effects.space)
         return 95;
       invokeOption(3);
-      if (!effects.space)
+      render();
+      if (!effects.space || spaceState() != 1)
         return 96;
       invokeOption(3);
       invokeOption(6);
@@ -2822,6 +2843,19 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
                    h.parameterIndex <= 3;
           }) != 3)
         return 24;
+      auto q = find_if(hits.begin(), hits.end(), [](const auto &hit) {
+        return hit.role == ROLE_SYSTEM_SLIDER && hit.parameterIndex == 3;
+      });
+      if (q == hits.end() || number(12.5f) != L"12.5")
+        return 97;
+      auto previous = effects;
+      effects.q = .1f;
+      focusControl(int(q - hits.begin()), false);
+      SendMessage(win, WM_KEYDOWN, VK_UP, 0);
+      if (effects.q != .2f)
+        return 98;
+      effects = previous;
+      keyboard = -1;
       backPanel();
       render();
       if (panel != View::Equalizer)
@@ -2839,7 +2873,49 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       if (panel != View::Playlists)
         return 27;
       openPanel(View::Library);
-      render();
+      // Drive the actual window procedure and edit control, without changing
+      // the desktop scale or relying on the number of attached monitors.
+      pure = false;
+      for (int scale : {96, 120, 144, 192, 120, 96}) {
+        RECT bounds{0, 0, 1060 * scale / 96, 740 * scale / 96};
+        SendMessage(win, WM_DPICHANGED, MAKELONG(scale, scale),
+                    reinterpret_cast<LPARAM>(&bounds));
+        SendMessage(win, WM_PAINT, 0, 0);
+        LOGFONT font{};
+        RECT search{};
+        GetWindowRect(searchBox, &search);
+        if (!GetObject(searchFont, sizeof(font), &font) ||
+            font.lfHeight != -16 * scale / 96 ||
+            search.bottom - search.top != 26 * scale / 96)
+          return 99;
+        auto volume = find_if(hits.begin(), hits.end(), [](auto &h) {
+          return h.role == ROLE_SYSTEM_SLIDER && h.parameterIndex == 4;
+        });
+        if (volume == hits.end())
+          return 100;
+        keyboard = -1;
+        for (size_t n = 0; n < hits.size() && keyboard != volume - hits.begin(); ++n)
+          SendMessage(win, WM_KEYDOWN, VK_TAB, 0);
+        Accessible tree(win);
+        VARIANT child{}, found{};
+        tree.get_accFocus(&child);
+        if (child.lVal != int(volume - hits.begin()) + 1)
+          return 101;
+        long x, y, w, h;
+        if (tree.accLocation(&x, &y, &w, &h, child) != S_OK || w <= 0 ||
+            h != 20 * scale / 96 ||
+            tree.accHitTest(x + w / 2, y + h / 2, &found) != S_OK ||
+            found.lVal != child.lVal)
+          return 102;
+        BSTR text = nullptr;
+        if (tree.get_accValue(child, &text) != S_OK)
+          return 103;
+        bool ok = W(text) == to_wstring(player.volume.load()) + L"%";
+        SysFreeString(text);
+        if (!ok)
+          return 104;
+      }
+      keyboard = -1;
       return 0;
     };
     smokeResult = verify();

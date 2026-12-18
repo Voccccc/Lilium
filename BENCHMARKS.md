@@ -516,3 +516,9 @@ The Release session_full test capped a temporary SQLite database at its existing
 ## Beta preparation · interrupted playback
 
 The muted Release integration check sent suspend and wake messages only to the test window during Shared playback, attempted playback with a nonexistent endpoint ID and reselected the working output. The saved position was 185 ms after suspension and after the failed attempt. Playback advanced to 205 ms on retry. The subsequent six-second benchmark recorded 0.5051% total CPU, 24,880 KiB sampled peak, five transitions and zero starvation observations. Separate native idle with 100,004 tracks measured 38,300 KiB. This checks application handling only. Actual hardware power cycles and USB or Bluetooth disconnections remain open.
+
+## Beta preparation · playback and controls
+
+A Release endurance run played 300 one-second FLAC fixtures through muted Shared output in one process, with Space enabled and 100,004 tracks loaded before playback. The short files stress gapless handoffs. The run lasted 300.125 seconds, completed 299 transitions with zero starvation observations, averaged 0.6059% CPU across eight logical processors and peaked at 38,232 KiB sampled working set. The hidden benchmark repaints the full offscreen view on each observed transition. These numbers exclude indexing and do not measure audible quality, compositor overhead or overnight stability. Targets remain below 1% CPU and 50,000,000 bytes.
+
+After the accessibility changes, a separate six-second regression recorded 0.6345% CPU, 25,016 KiB peak and no starvation. Native idle with 100,004 tracks measured 38,340 KiB. Hidden smoke tests checked the native search field, Tab focus, volume accessibility bounds and hit tests at six successive scales from 100% to 200% and back. They also verified Space check state and keyboard adjustment from Q 0.1 to 0.2. Physical mixed-monitor and Narrator testing remain open.

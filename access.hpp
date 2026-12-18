@@ -3,11 +3,30 @@
 #include <oleacc.h>
 constexpr UINT accessInvoke = WM_APP + 14;
 int keyboard = -1;
+W sliderValue(int id) {
+  switch (id) {
+  case 0:
+    return stamp(player.position) + L" / " + stamp(now().duration);
+  case 1:
+    return number(effects.frequency) + L" Hz";
+  case 2:
+    return number(effects.gain) + L" dB";
+  case 3:
+    return number(effects.q);
+  case 4:
+    return to_wstring(player.volume.load()) + L"%";
+  case 5:
+    return number(effects.depthAmount) + L" / 10";
+  default:
+    return id >= 10 && id < 20 ? number(effects.bands[id - 10]) + L" dB" : W{};
+  }
+}
 struct Accessible : IAccessible {
   struct Item {
     W name;
     RECT bounds;
     long role, state;
+    W value;
   };
   vector<Item> items;
   HWND window;
@@ -31,7 +50,9 @@ struct Accessible : IAccessible {
                (hit.check == 1   ? STATE_SYSTEM_CHECKED
                 : hit.check == 2 ? STATE_SYSTEM_MIXED
                                  : 0L) |
-               (int(items.size()) == focus ? STATE_SYSTEM_FOCUSED : 0L)});
+               (int(items.size()) == focus ? STATE_SYSTEM_FOCUSED : 0L),
+           hit.role == ROLE_SYSTEM_SLIDER ? sliderValue(hit.parameterIndex)
+                                          : W{}});
     }
   }
   bool valid(VARIANT v) {
@@ -87,9 +108,16 @@ struct Accessible : IAccessible {
     *p = SysAllocString(items[v.lVal].name.c_str());
     return S_OK;
   }
-  HRESULT STDMETHODCALLTYPE get_accValue(VARIANT, BSTR *p) override {
+  HRESULT STDMETHODCALLTYPE get_accValue(VARIANT v, BSTR *p) override {
+    if (!p)
+      return E_POINTER;
     *p = nullptr;
-    return S_FALSE;
+    if (!valid(v))
+      return E_INVALIDARG;
+    if (items[v.lVal].value.empty())
+      return S_FALSE;
+    *p = SysAllocString(items[v.lVal].value.c_str());
+    return *p ? S_OK : E_OUTOFMEMORY;
   }
   HRESULT STDMETHODCALLTYPE get_accDescription(VARIANT, BSTR *p) override {
     *p = nullptr;
@@ -130,6 +158,10 @@ struct Accessible : IAccessible {
   HRESULT STDMETHODCALLTYPE get_accDefaultAction(VARIANT v, BSTR *p) override {
     if (!valid(v) || !v.lVal)
       return E_INVALIDARG;
+    if (items[v.lVal].role == ROLE_SYSTEM_SLIDER) {
+      *p = nullptr;
+      return S_FALSE;
+    }
     *p = SysAllocString(L"Activate");
     return S_OK;
   }
@@ -164,6 +196,8 @@ struct Accessible : IAccessible {
   HRESULT STDMETHODCALLTYPE accDoDefaultAction(VARIANT v) override {
     if (!valid(v) || !v.lVal)
       return E_INVALIDARG;
+    if (items[v.lVal].role == ROLE_SYSTEM_SLIDER)
+      return S_FALSE;
     PostMessage(window, accessInvoke, v.lVal - 1, 1);
     return S_OK;
   }
