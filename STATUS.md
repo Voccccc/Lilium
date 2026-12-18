@@ -22,7 +22,7 @@ Windows reported a different playback endpoint ID between runs. A saved selectio
 
 ## Bluetooth testing
 
-The WH-1000XM5 Stereo profile passed active and paused reconnection, sleep during playback, default output switching and headset transport controls in Shared mode. Sleep while paused and Windows 11 coverage remain open.
+The WH-1000XM5 Stereo profile passed active and paused reconnection, sleep while playing and paused, default output switching and headset transport controls in Shared mode. Windows 11 coverage remains open.
 
 ## Alpha 6
 
