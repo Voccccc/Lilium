@@ -1,6 +1,7 @@
 #include "poem.hpp"
 // SPDX-License-Identifier: GPL-3.0-only
 #include "updates.hpp"
+#include "signature.hpp"
 enum class View {
   Library,
   Settings,
@@ -120,6 +121,8 @@ void openPanel(View p) {
     soundParent = panel;
   if (p != panel) {
     presetSlide.finish();
+    signature.settle();
+    signature.target=Signature::shape(effects,pure);
     verse::finish();
     logoClicks = 0;
     startMotion(p != View::Library && p != View::About ? 8 : 0);

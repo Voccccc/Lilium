@@ -672,16 +672,12 @@ void paint(Graphics &g, float w, float h) {
       bool shortPanel = sound && h < 590;
       float start = shortPanel ? 106 : sound ? 151 : 84;
       if (sound) {
-        if (!shortPanel)
-          for (int j = 0; j < 17; j++) {
-            Pen curve(opacity(displayed[Ornament], 70), 1.f);
-            g.DrawBezier(&curve, 26.f, 104.f + j * .5f, left * .37f,
-                         44.f + j * 5, left * .57f, 168.f - j * 6, left - 26,
-                         89.f + j * 1.3f);
-          }
-        label(pure ? L"Pure mode is on. Your settings are saved and bypassed."
-                   : L"Shape the sound to suit your music.",
-              25, shortPanel ? 85 : 131, left - 50, 13, pure ? accent : sub);
+        if (!shortPanel || !pure)
+          signature.paint(g,left,shortPanel);
+        if (!shortPanel || pure)
+          label(pure ? L"Pure bypasses these settings. Your choices are saved."
+                     : L"Shape the sound to suit your music.",
+                27, shortPanel ? 85 : 131, left - 54, 13, pure ? accent : sub);
       }
       int count = entries.size();
       float rowHeight =
@@ -2000,6 +1996,12 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       settings();
     return 0;
   case WM_TIMER: {
+    if (wp == 11) {
+      if (IsIconic(win) || secondsNow() >= signature.began + Signature::duration)
+        signature.settle();
+      redraw();
+      return 0;
+    }
     if (wp == 10) {
       rolling.tick(w);
       return 0;
@@ -2330,6 +2332,36 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       if (line.moving() || line.advance(22))
         return 112;
     }
+    // Every signature has a visible contribution, including when layered.
+    Signature mark;
+    auto all=Signature::Shape{};
+    all.fill(1);
+    mark.retarget(all,1,true);
+    auto halfwayMark=mark.sample(1.19);
+    if(abs(halfwayMark[0]-.5f)>.001f)return 114;
+    mark.retarget({},1.19,true);
+    if(mark.sample(1.19)!=halfwayMark || mark.sample(1.60)!=Signature::Shape{})
+      return 115;
+    mark.settle();
+    for(size_t j=0;j<all.size();++j){
+      auto one=Signature::Shape{};
+      one[j]=1;
+      float delta=0;
+      for(int k=0;k<=120;++k){
+        float u=k/120.f;
+        delta+=abs(Signature::ordinate(u,.6f,one)-Signature::ordinate(u,.6f,{}));
+      }
+      if(delta<.25f)return 116;
+    }
+    for(int mask=0;mask<128;++mask){
+      Signature::Shape combination{};
+      for(size_t j=0;j<combination.size();++j)
+        combination[j]=float((mask>>j)&1);
+      for(int k=0;k<=144;++k)
+        for(int layer=-5;layer<=5;++layer)
+          if(!(abs(Signature::ordinate(k/144.f,layer/5.f,combination))<1.65f))
+            return 117;
+    }
     auto originalEffects = effects;
     presetSlide.select(0, 1, false);
     presetSlide.select(1, 1, true);
@@ -2592,6 +2624,20 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     effects.depth = true;
     effects.graphic = true;
     effects.bands = profiles[1];
+    signature.target=Signature::shape(effects,pure);
+    {
+      auto savedEffects=effects;
+      panel=View::Sound;
+      effects.restore=effects.clarity=effects.space=effects.balance=true;
+      signature.target=Signature::shape(effects,pure);
+      {
+        Graphics g(&bmp);
+        paint(g,1040,700);
+      }
+      if(bmp.Save(L"signature.png",&png,nullptr)!=Ok)return 118;
+      effects=savedEffects;
+      signature.target=Signature::shape(effects,pure);
+    }
     for (auto p :
          {View::Sound, View::Settings, View::Updates, View::Equalizer}) {
       panel = p;
