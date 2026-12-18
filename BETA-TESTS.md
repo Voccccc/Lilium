@@ -24,6 +24,16 @@ Start at a low listening level in Shared mode. Use local tracks lasting several 
 - **Pure** — Lower the hardware volume first. Use a supported lossless format with the Scarlett. Verify the player waits for Play after losing the output and still rejects unsupported formats. Pure bypasses application volume and effects.
 - **Displays** — Move the player between screens with different scaling. Check search, title buttons, compact mode, EQ handles and removal dialogs. With Narrator, use Tab and Shift+Tab, activate toggles, adjust sliders with arrows and listen for the value. Repeat with a Windows contrast theme.
 
+## Observed hardware results through test 23
+
+User-reported checks on the Windows 10 development host with preview 5d6256b. These checks cover recovery and routing. No digital capture was taken across an interruption.
+
+- Scarlett Solo 4th Gen, 44.1 kHz, 256-sample driver buffer. Shared playback retained the position through USB reconnect and sleep while playing and paused. A different USB port also retained the selection. Play resumed without manual reselection.
+- Pure recovered exclusive Direct PCM after unplug and sleep at both 16 and 24 bits. The listener confirmed clean stereo at 16 bits. The 24-bit checks ran with hardware volume down. With interruption at 0:25 of a 30-second file, playback resumed there and advanced automatically about five seconds later in both tests. The player reported zero starvation. This does not establish sample accuracy across recovery.
+- Pure rejected MP3 and resumed 16-bit FLAC without restarting. The rejection message still needs plainer wording.
+- WH-1000XM5 Stereo, Shared, 44.1 kHz system mix. Power cycling during active and paused playback retained the selected stereo endpoint and position. Sleep during playback retained the paused session. After resuming, the listener reported clear stereo and the player showed zero starvation.
+- With Default output selected, Windows switched between the XM5 and Scarlett during playback and while paused. Lilium followed the route, including automatic fallback and return after powering the headphones off and on. Headphone play, pause, next and previous commands worked. Metadata, artwork and Dynamic Color followed the selected track.
+
 ## Distribution review
 
 Before public signing, confirm the maintainer account, review and approval roles, repository MFA and signing service MFA. For [SignPath Foundation](https://signpath.org/terms), confirm eligibility and source verification with the provider. Sign only the two project executables. Leave upstream DLLs distinct. Update the public policy, release attribution and role links only after acceptance. Publish matching GPL source, library sources, build instructions, notices and hashes with the ZIP.

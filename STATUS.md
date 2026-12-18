@@ -8,7 +8,7 @@ Graphic EQ presets animate with the shared frame clock. [Space](SPACE.md) is an 
 
 Hidden-window checks on Windows 10 IoT Enterprise LTSC build 19044 exercised simulated 100%, 125%, 150% and 200% scaling, native search font and bounds, Tab navigation, accessible slider values and toggle states. Hardware and clean-machine checks are listed in BETA-TESTS.md in the source tree.
 
-A populated Alpha 5 profile passed upgrade and reopen. SQLite storage exhaustion passed rollback and retry. Physical filesystem exhaustion during journaling remains untested. Before Beta 1, prioritize USB and Bluetooth reconnection, sleep and resume, and clean Windows 10 and 11 tests including mixed display scaling and keyboard access. Review notices, distribution rights, signed update behavior and the public publisher identity before distribution.
+A populated Alpha 5 profile passed upgrade and reopen. SQLite storage exhaustion passed rollback and retry. Physical filesystem exhaustion during journaling remains untested. Before Beta 1, prioritize clean Windows 10 and 11 tests including mixed display scaling and keyboard access. Review notices, distribution rights, signed update behavior and the public publisher identity before distribution.
 
 ## Scarlett Solo 4th Gen testing
 
@@ -16,9 +16,13 @@ Pure playback passed the Solo's internal digital loopback comparison at 44.1 kHz
 
 Shared and Pure queue edits passed on the Solo at both 44.1 and 48 kHz with a reported 256-sample driver buffer. Pure accepted 16-bit and 24-bit stereo at the selected device rate. The earlier startup failure remains unexplained. See [measurements](BENCHMARKS.md) for the distinction between submitted samples and physical output.
 
-Muted Shared playback passed a simulated suspend and wake, failed output selection and retry. The player retains the position until Play is pressed. Physical sleep and hot unplug still need testing.
+Muted Shared playback passed a simulated suspend and wake, failed output selection and retry. The player retains the position until Play is pressed. Physical USB reconnection and sleep recovery passed in Shared and Pure on the tested Windows 10 host. See BETA-TESTS.md for scope and limitations.
 
 Windows reported a different playback endpoint ID between runs. A saved selection tied to the inactive ID can show Disconnected. Select the current Scarlett in Settings → Audio output, or use Default output if Windows already routes music to the Scarlett.
+
+## Bluetooth testing
+
+The WH-1000XM5 Stereo profile passed active and paused reconnection, sleep during playback, default output switching and headset transport controls in Shared mode. Sleep while paused and Windows 11 coverage remain open.
 
 ## Alpha 6
 
