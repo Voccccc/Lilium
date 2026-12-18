@@ -12,12 +12,21 @@ void tuningView(Graphics &g, float width, float h, Color ink, Color sub,
   };
   if (phones.page != Headphones::Home) {
     bool target = phones.page == Headphones::Target;
-    label(target ? L"Target or headphone" : L"Your headphones", m, 143,
-          span - 80, 18, ink, false, true);
-    button(r - 76, 143, 76, L"Cancel", backPanel);
-    label(L"Cancel", r - 76, 143, 76, 14, accent, true);
-    W placeholder = target ? L"Search targets or compatible models"
-                           : L"Search brand, series or model";
+    bool brands = phones.brands();
+    W heading = !phones.brand.empty() ? phones.brand
+                : brands              ? L"Browse by brand"
+                : target              ? L"Target or headphone"
+                                      : L"Your headphones";
+    label(heading, m, 143, span - 80, 18, ink, false, true);
+    W backText = !phones.brand.empty()       ? L"‹ Brands"
+                 : target && phones.browsing ? L"‹ Targets"
+                                             : L"Cancel";
+    button(r - 76, 143, 76, backText, backPanel);
+    label(backText, r - 76, 143, 76, 14, accent, true);
+    W placeholder = !phones.brand.empty() ? L"Search within " + phones.brand
+                    : target && !phones.browsing
+                        ? L"Search targets or compatible models"
+                        : L"Search brand, series or model";
     label(phones.query.empty() ? placeholder : phones.query, m, 187, span - 46,
           15, phones.query.empty() ? sub : ink);
     button(r - 38, 187, 38, L"Clear search", [] {
@@ -32,7 +41,11 @@ void tuningView(Graphics &g, float width, float h, Color ink, Color sub,
     } else
       label(L"×", r - 38, 187, 38, 20, accent, true);
     rule(209);
-    phones.visible = max(1, int((h - 260) / 55));
+    float step = brands ? 44.f
+                 : target && !phones.browsing && phones.query.empty()
+                     ? clamp((h - 260) / 6, 47.f, 55.f)
+                     : 55.f;
+    phones.visible = max(1, int((h - 260) / step));
     phones.move(0);
     int total = int(phones.list.size());
     if (!total)
@@ -41,20 +54,38 @@ void tuningView(Graphics &g, float width, float h, Color ink, Color sub,
     for (int k = phones.first; k < min(total, phones.first + phones.visible);
          k++) {
       int i = phones.list[k];
-      float y = 239 + 55 * (k - phones.first);
+      float y = 211 + step * (k - phones.first + .5f);
       if (k == phones.cursor && keyboard < 0) {
         SolidBrush selected(opacity(accent, 23));
-        g.FillRectangle(&selected, m - 7, y - 26, span + 14, 52.f);
+        g.FillRectangle(&selected, m - 7, y - step / 2 + 1, span + 14,
+                        step - 2);
       }
-      W name = hp::targetName(i);
-      hit(m - 7, y - 26, span + 14, 52, [i] {
-        phones.choose(i);
+      bool browse = i == Headphones::browse;
+      W name = browse   ? L"Browse by brand"
+               : brands ? W(hp::models[i].brand)
+                        : hp::targetName(i);
+      hit(m - 7, y - step / 2 + 1, span + 14, step - 2, [i] {
         keyboard = hot = -1;
-        applyTone();
+        if (phones.choose(i))
+          applyTone();
+        else
+          redraw();
       });
       hits.back().name = name;
+      if (brands) {
+        int n = phones.counts[k];
+        W count = to_wstring(n) + (n == 1 ? L" profile" : L" profiles");
+        hits.back().name += L"   " + count;
+        label(name, m, y, span - 120, 16, ink, false, true);
+        label(count, r - 112, y, 88, 13, sub, true);
+        label(L"›", r - 18, y, 20, 21, accent, true);
+        continue;
+      }
       W info;
-      if (i < 0) {
+      if (browse) {
+        info = L"Match another headphone’s tonal balance";
+        label(L"›", r - 18, y, 20, 21, accent, true);
+      } else if (i < 0) {
         const wchar_t *hints[] = {L"Full low end and clear vocals",
                                   L"Even balance with less bass",
                                   L"Fuller lows and softer highs",

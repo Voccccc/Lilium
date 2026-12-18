@@ -18,6 +18,12 @@ foreach($path in $libraryInputs | Select-Object -Skip 2){
  if(!($pin.Line -match $digest)){throw "Source archive disagrees with build pin for $path"}
 }
 $stage=if($SideBySide){'out/preview'}else{'out'}
+if($SideBySide -and (Test-Path 'out/preview/Lilium/Lilium.exe')){
+ $preview=(Resolve-Path 'out/preview/Lilium/Lilium.exe').Path
+ if((Get-Process Lilium -ErrorAction SilentlyContinue).Path -contains $preview){
+   $stage="out/preview-$(Get-Date -Format yyyyMMdd-HHmmss)"
+ }
+}
 $dest=Join-Path $stage 'Lilium'
 New-Item -ItemType Directory -Force $dest | Out-Null
 $runtime=@('Lilium.exe','verify_pcm.exe','avcodec-62.dll','avformat-62.dll','avutil-60.dll','swresample-6.dll')

@@ -164,7 +164,7 @@ void settings() {
 }
 void backPanel() {
   if (panel == View::Equalizer && phones.page != Headphones::Home) {
-    phones.show(Headphones::Home);
+    phones.back();
     redraw();
     return;
   }

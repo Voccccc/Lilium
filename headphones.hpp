@@ -3,7 +3,12 @@
 namespace hp = acoustics::contour;
 struct Headphones {
   enum Page { Home, Source, Target } page = Home;
-  W query;
+  W query, brand;
+  static constexpr int browse = -100;
+  bool browsing = false;
+  int savedFirst = 0, savedCursor = 0;
+  vector<int> counts;
+  bool brands() const { return browsing && brand.empty() && query.empty(); }
   vector<int> list;
   int cursor = 0, visible = 6, first = 0;
   double began = -1;
@@ -17,22 +22,49 @@ struct Headphones {
   }
   void search() {
     list.clear();
+    counts.clear();
     W needle = key(query);
-    for (int i = page == Source ? 0 : hp::Harman; i < int(size(hp::models));
-         ++i) {
+    if (page == Target && !browsing) {
+      for (int i = hp::Harman; i >= hp::Bright; --i)
+        if (hp::compatible(effects.tuning.source, i) &&
+            key(hp::targetName(i)).find(needle) != W::npos)
+          list.push_back(i);
+      if (query.empty()) {
+        list.push_back(browse);
+        cursor = first = 0;
+        return;
+      }
+    }
+    for (int i = 0; hp::valid(i); i++) {
       if (page == Target && !hp::compatible(effects.tuning.source, i))
         continue;
-      if (key(hp::targetName(i)).find(needle) != W::npos)
-        list.push_back(i);
-    }
-    if (page == Target) {
-      for (int i = hp::Neutral; i >= hp::Bright; --i)
-        if (key(hp::targetName(i)).find(needle) != W::npos)
-          list.insert(
-              find_if(list.begin(), list.end(), [](int x) { return x >= 0; }),
-              i);
+      auto &m = hp::models[i];
+      if (brands()) {
+        if (!list.empty() &&
+            wcscmp(hp::models[list.back()].brand, m.brand) == 0) {
+          ++counts.back();
+          continue;
+        }
+        counts.push_back(1);
+      } else if ((!brand.empty() && brand != m.brand) ||
+                 key(hp::title(i)).find(needle) == W::npos)
+        continue;
+      list.push_back(i);
     }
     cursor = first = 0;
+  }
+  void back() {
+    query.clear();
+    if (!brand.empty()) {
+      brand.clear();
+      search();
+      first = savedFirst;
+      cursor = savedCursor;
+    } else if (page == Target && browsing) {
+      browsing = false;
+      search();
+    } else
+      show(Home);
   }
   void move(int n) {
     cursor = clamp(cursor + n, 0, max(0, int(list.size()) - 1));
@@ -40,6 +72,8 @@ struct Headphones {
   }
   void show(Page p) {
     page = p;
+    brand.clear();
+    browsing = p == Source;
     query.clear();
     disclosure.reset();
     if (page != Home)
@@ -64,7 +98,19 @@ struct Headphones {
     } else
       began = -1;
   }
-  void choose(int i) {
+  bool choose(int i) {
+    if (i == browse) {
+      browsing = true;
+      search();
+      return false;
+    }
+    if (brands()) {
+      savedFirst = first;
+      savedCursor = int(find(list.begin(), list.end(), i) - list.begin());
+      brand = hp::models[i].brand;
+      search();
+      return false;
+    }
     auto &t = effects.tuning;
     if (page == Source) {
       t.source = i;
@@ -77,5 +123,6 @@ struct Headphones {
     t.refresh();
     glide();
     show(Home);
+    return true;
   }
 } phones;

@@ -1975,8 +1975,10 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       }
       if (wp == VK_RETURN && keyboard < 0) {
         if (!phones.list.empty()) {
-          phones.choose(phones.list[phones.cursor]);
-          applyTone();
+          if (phones.choose(phones.list[phones.cursor]))
+            applyTone();
+          else
+            redraw();
         }
         return 0;
       }
@@ -2826,6 +2828,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
       if (bmp.Save(L"headphones.png", &png, nullptr) != Ok)
         return 119;
       phones.show(Headphones::Source);
+      {
+        Graphics g(&bmp);
+        paint(g, 1040, 700);
+      }
+      if (bmp.Save(L"brands.png", &png, nullptr) != Ok)
+        return 121;
       phones.query = L"sony wh";
       phones.search();
       {
@@ -3236,11 +3244,37 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
         };
         if (!activate(L"Signature") || !activate(L"Headphones "))
           return 130;
+        if (!phones.brands() || phones.list.size() < 100)
+          return 136;
+        int total = 0;
+        for (int n : phones.counts)
+          total += n;
+        if (total != int(size(hp::models)))
+          return 137;
+        phones.move(int(phones.list.size()) - 1);
+        phones.move(-2);
+        auto top = phones.first;
+        auto brand = phones.list[phones.cursor];
+        SendMessage(win, WM_KEYDOWN, VK_RETURN, 0);
+        if (phones.brand != hp::models[brand].brand || phones.list.empty())
+          return 138;
+        for (int id : phones.list)
+          if (phones.brand != hp::models[id].brand)
+            return 139;
+        backPanel();
+        if (!phones.brands() || phones.first != top)
+          return 140;
         type(L"sony wh1000xm5");
         auto &t = effects.tuning;
         if (!t.enabled() || hp::title(t.source) != L"Sony WH-1000XM5" ||
             !activate(L"Target  "))
           return 131;
+        if (!activate(L"Browse by brand") || !phones.brands())
+          return 141;
+        for (int i : phones.list)
+          if (hp::models[i].direct)
+            return 142;
+        backPanel();
         type(L"HD600");
         if (t.goal != hp::find(L"Sennheiser HD 600") ||
             !activate(L"A   Original") || !t.compare)

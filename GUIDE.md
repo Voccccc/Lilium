@@ -22,7 +22,7 @@ The player stores the index, preferences and queue under %LOCALAPPDATA%\Lilium. 
 
 ## Sound
 
-Open **Acoustics → Equalizer → Signature** and select your headphones. Type a brand or model to search. Choose a listening target or search for another model to approximate its tonal balance. Start with the default 80% intensity and compare **A Original** and **B Corrected**. Both keep the same headroom. Manual EQ and Signature retain their own settings. Only the selected EQ runs once you choose headphones. [How Signature works and where its data comes from](SIGNATURE.md).
+Open **Acoustics → Equalizer → Signature** and select your headphones. Browse by brand or type a model to search across all brands. Choose a listening target or search for another model to approximate its tonal balance. Start with the default 80% intensity and compare **A Original** and **B Corrected**. Both keep the same headroom. Manual EQ and Signature retain their own settings. Only the selected EQ runs once you choose headphones. [How Signature works and where its data comes from](SIGNATURE.md).
 
 In **Manual EQ**, try **Warm**, **Vocals** or **Bright** in Equalizer. **Flat** resets the ten faders. Drag a fader or focus it with Tab and use the arrow keys for 1 dB steps. Listen while dragging and double-click a band to reset it. The switch bypasses the graphic EQ and keeps your settings. Advanced opens a separate parametric band with frequency, gain and width controls.
 

@@ -1,6 +1,6 @@
 # Signature
 
-Start in Acoustics → Equalizer → Signature. Choose the exact model, pads and operating mode where available. Type part of a brand, series or model to filter. Arrow keys and Enter select a result. The target picker offers both listening preferences and other headphones from the same group. If your headphones are missing, use Manual EQ.
+Start in Acoustics → Equalizer → Signature. Choose the exact model, pads and operating mode where available. Open a brand to see its models, or type part of a brand, series or model to search the whole catalogue. Inside a brand, typing narrows its results. Back returns to your place in the brand list. Arrow keys and Enter select a result. The target picker offers both listening preferences and other headphones from the same group. If your headphones are missing, use Manual EQ.
 
 The thin line shows the original relative tonal balance and the heavier line shows the selected comparison. Read left to right from bass to treble. Both curves share a scale. The intermediate strokes are decorative. A keeps the same headroom allowance as B while bypassing the fitted filters. This keeps gain staging consistent, but perceived loudness can still change. Switching to Manual EQ restores its saved graphic and advanced filters. Signature does not stack with either. Pure ignores both tabs.
 
