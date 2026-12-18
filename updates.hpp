@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "art.hpp"
+#include "lilium_version.h"
 #include <array>
 #include <bcrypt.h>
 namespace updates {
 constexpr UINT message = WM_APP + 22;
-constexpr wchar_t current[] = L"v0.2.0-alpha.6";
+constexpr wchar_t current[] = L"v" LILIUM_VERSION;
 
 constexpr wchar_t repository[] = L"/repos/Voccccc/Lilium/releases";
 constexpr wchar_t asset[] = L"Lilium-win64.zip";
@@ -121,6 +122,7 @@ constexpr const wchar_t *files[] = {L"avcodec-62.dll",
                                     L"README.md",
                                     L"STATUS.md",
                                     L"ACOUSTICS.md",
+                                    L"SPACE.md",
                                     L"BENCHMARKS.md",
                                     L"bootstrap.ps1",
                                     L"codecs.ps1",

@@ -49,6 +49,7 @@ int wmain(int argc, wchar_t **argv) {
         return 15;
       if (!install(app, false) || fs::file_size(root / L"Lilium.exe") <= 3 ||
           fs::file_size(root / L"personal.txt") != 4 ||
+          !fs::is_regular_file(root / L"SPACE.md") ||
           fs::file_size(app.parent_path() / L"previous" / L"Lilium.exe") != 3)
         return 16;
       puts("Checksum rejection, staged version, rollback, portable upgrade and "

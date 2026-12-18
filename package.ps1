@@ -21,6 +21,32 @@ foreach($dll in $runtime | Where-Object {$_ -like '*.dll'}){
 # Explicit file list keeps local profiles and unrelated files out of the archive.
 $items=$runtime+@('ALPHA.md','GUIDE.md','BUILD.md','LICENSE','README.md','STATUS.md','ACOUSTICS.md','SPACE.md','BENCHMARKS.md','bootstrap.ps1','codecs.ps1','FFmpeg-LGPL-2.1.txt','FFmpeg-license.md','TagLib-LGPL-2.1.txt','TagLib-authors.txt','utfcpp-Boost.txt','LLVM.txt','FFmpeg-build.txt')
 $archive='out/Lilium-win64-preview.zip'
+$productVersion=(Get-Item "$dest/Lilium.exe").VersionInfo.ProductVersion
+foreach($name in 'Lilium.exe','verify_pcm.exe'){
+ $info=(Get-Item "$dest/$name").VersionInfo
+ if(!$productVersion -or $info.ProductName -cne 'Lilium' -or
+    $info.ProductVersion -cne $productVersion -or $info.OriginalFilename -cne $name){
+  throw "Unexpected version metadata for $name"
+ }
+}
+# Check text and embedded binary strings before creating a distributable.
+# Decode bytes one-to-one so UTF-16 paths at odd offsets are covered too.
+$bytesAsText=[Text.Encoding]::GetEncoding(28591)
+$patterns=foreach($path in @($env:USERPROFILE,'C:\Users\')){
+ foreach($form in @($path,$path.Replace('\','/'))){
+  foreach($encoding in @([Text.Encoding]::UTF8,[Text.Encoding]::Unicode)){
+   $bytesAsText.GetString($encoding.GetBytes($form))
+  }
+ }
+}
+foreach($item in $items){
+ $content=$bytesAsText.GetString([IO.File]::ReadAllBytes((Resolve-Path "$dest/$item").Path))
+ foreach($pattern in $patterns){
+  if($content.IndexOf($pattern,[StringComparison]::OrdinalIgnoreCase) -ge 0){
+   throw "Possible Windows profile path in $item"
+  }
+ }
+}
 $files=$items|ForEach-Object {"Lilium/$_"}
 tar.exe -a -cf $archive -C out @files
 if($LASTEXITCODE){throw 'Archive creation failed'}
@@ -29,7 +55,7 @@ Expand-Archive -LiteralPath $archive -DestinationPath $check
 foreach($name in $items){
  if((Get-FileHash "$check/Lilium/$name").Hash -ne (Get-FileHash "$dest/$name").Hash){throw "Archive mismatch $name"}
 }
-foreach($mode in '--preview','--verify-controls','--smoke'){
+foreach($mode in "--check-version v$productVersion",'--preview','--verify-controls','--smoke'){
  $test=Start-Process "$check/Lilium/Lilium.exe" -ArgumentList $mode -WorkingDirectory $check -WindowStyle Hidden -Wait -PassThru
  if($test.ExitCode){throw "Extracted executable failed $mode"}
 }

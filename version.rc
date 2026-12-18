@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include <windows.h>
+#include "lilium_version.h"
+
+#ifdef LILIUM_PCM_TOOL
+#define APP_FILE "verify_pcm.exe"
+#define APP_DESCRIPTION "Lilium PCM verifier"
+#else
+#define APP_FILE "Lilium.exe"
+#define APP_DESCRIPTION "Lilium music player"
+#endif
+
+1 VERSIONINFO
+ FILEVERSION LILIUM_VERSION_NUMBERS
+ PRODUCTVERSION LILIUM_VERSION_NUMBERS
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS VS_FF_PRERELEASE
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "FileDescription", APP_DESCRIPTION
+   VALUE "FileVersion", LILIUM_VERSION
+   VALUE "OriginalFilename", APP_FILE
+   VALUE "ProductName", "Lilium"
+   VALUE "ProductVersion", LILIUM_VERSION
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x0409, 1200
+ END
+END
