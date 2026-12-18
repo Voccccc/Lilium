@@ -4,9 +4,9 @@ Windows x64 release configuration, local testing build. Distribution and hardwar
 
 ## Local preview after Alpha 6
 
-Graphic EQ presets animate with the shared frame clock. [Space](SPACE.md) is an optional headphone control in Shared mode. Objective tests and matched listening materials are available. Human preference and comfort remain unverified.
+Graphic EQ presets animate with the shared frame clock. [Space](SPACE.md) is an optional headphone control in Shared mode. Objective tests and matched listening materials are available. One listener reported a subtle soundstage improvement with the second tuning, especially on narrower headphones. The earlier blind scores were discarded due to confusion over X. Controlled preference and long-term comfort remain open.
 
-Before Beta 1, prioritize profile upgrade and disk-full recovery, USB and Bluetooth reconnection, sleep and resume, and clean Windows 10 and 11 tests including mixed display scaling and keyboard access. Review notices, distribution rights, signed update behavior and the public publisher identity before distribution.
+A populated Alpha 5 profile passed upgrade and reopen. SQLite storage exhaustion passed rollback and retry. Physical filesystem exhaustion during journaling remains untested. Before Beta 1, prioritize USB and Bluetooth reconnection, sleep and resume, and clean Windows 10 and 11 tests including mixed display scaling and keyboard access. Review notices, distribution rights, signed update behavior and the public publisher identity before distribution.
 
 ## Scarlett Solo 4th Gen testing
 
@@ -20,7 +20,7 @@ Windows reported a different playback endpoint ID between runs. A saved selectio
 
 The seven-click About scene reveals a vector portrait and bilingual verse. Click the verse to finish immediately. Session saves now replace settings and queue together. If saving fails on close, retry, keep the app open or close with the previous saved session.
 
-Before beta, test a real Alpha 5 profile upgrade on a copy, check recovery on low disk space and exercise device changes, sleep and resume on Windows 10 and 11. Check animation timing and text at multiple display scales. Record physical output separately from software frame comparisons.
+Exercise device changes, sleep and resume on Windows 10 and 11. Check animation timing and text at multiple display scales. Record physical output separately from software frame comparisons.
 
 ## Alpha 4
 

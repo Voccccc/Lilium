@@ -2088,16 +2088,25 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
     for (;;) {
+      bool full = false;
       try {
         persist();
         break;
+      } catch (const SessionFull &) {
+        full = true;
       } catch (...) {
-        int answer =
-            MessageBox(hwnd,
-                       L"Lilium couldn’t save your queue and settings. Try "
-                       L"again?\n\nChoose No to close with the previous "
-                       L"session, or Cancel to stay in Lilium.",
-                       L"Session not saved", MB_YESNOCANCEL | MB_ICONWARNING);
+      }
+      {
+        int answer = MessageBox(
+            hwnd,
+            full ? L"There isn’t enough space to save your queue and settings. "
+                   L"Free up space on your profile drive and try again?\n\n"
+                   L"Choose No to close with the previous session, or Cancel "
+                   L"to stay in Lilium."
+                 : L"Lilium couldn’t save your queue and settings. Try "
+                   L"again?\n\nChoose No to close with the previous "
+                   L"session, or Cancel to stay in Lilium.",
+            L"Session not saved", MB_YESNOCANCEL | MB_ICONWARNING);
         if (answer == IDYES)
           continue;
         if (answer != IDNO)
@@ -2173,6 +2182,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   SendMessage(searchBox, 0x1501, TRUE, (LPARAM)L"Search music");
   DragAcceptFiles(win, TRUE);
   SendMessage(win, WM_SIZE, 0, 0);
+  if (W(args) == L"--check-session-full")
+    return checkSessionFull();
   if (W(args) == L"--soak")
     return benchmark(began, true);
   if (W(args) == L"--soak-space")

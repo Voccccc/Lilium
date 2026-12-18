@@ -95,6 +95,7 @@ void restore() {
     artwork(now());
   }
 }
+struct SessionFull {};
 void persist() {
   auto &s = effects;
   options[L"effects"] = to_wstring(s.restore + 2 * s.clarity + 4 * s.depth +
@@ -119,8 +120,8 @@ void persist() {
   options[L"volume"] = to_wstring(player.volume.load());
   options[L"track"] = to_wstring(current);
   options[L"position"] = to_wstring(active ? player.position.load() : resumeMs);
-  prefs.sql("BEGIN IMMEDIATE");
   try {
+    prefs.sql("BEGIN IMMEDIATE");
     for (auto &[k, v] : options)
       prefs.sql("REPLACE INTO options VALUES(?,?)", {k, v});
     prefs.sql("DELETE FROM queue");
@@ -153,7 +154,11 @@ void persist() {
     }
     prefs.sql("COMMIT");
   } catch (...) {
-    sqlite3_exec(prefs.db, "ROLLBACK", nullptr, nullptr, nullptr);
+    const bool full = sqlite3_errcode(prefs.db) == SQLITE_FULL;
+    if (!sqlite3_get_autocommit(prefs.db))
+      sqlite3_exec(prefs.db, "ROLLBACK", nullptr, nullptr, nullptr);
+    if (full)
+      throw SessionFull{};
     throw;
   }
 }

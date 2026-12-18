@@ -14,6 +14,51 @@ inline double cpuTime() {
   };
   return secs(c) + secs(d);
 }
+// Exercise SQLite's own SQLITE_FULL and automatic rollback on a private
+// temporary database. The page cap applies only to this connection.
+inline int checkSessionFull() {
+  try {
+    prefs.open(L"");
+    restore();
+    current = -1;
+    queueList.push_back({L"original.flac", L"Original", L"", L""});
+    player.volume = 23;
+    persist();
+    prefs.sql("PRAGMA max_page_count=1");
+    player.volume = 49;
+    for (int i = 0; i < 1024; ++i)
+      queueList.push_back({to_wstring(i), L"New", L"", L""});
+    try {
+      persist();
+      return 1;
+    } catch (const SessionFull &) {
+    }
+    if (!sqlite3_get_autocommit(prefs.db))
+      return 2;
+    auto value = [](const char *query) {
+      W result;
+      prefs.sql(query, {}, [&](auto r) { result = r[0]; });
+      return result;
+    };
+    if (value("PRAGMA integrity_check") != L"ok" ||
+        value("SELECT count(*) FROM queue") != L"1" ||
+        value("SELECT path FROM queue") != L"original.flac" ||
+        value("SELECT v FROM options WHERE k='volume'") != L"23")
+      return 3;
+    prefs.sql("PRAGMA max_page_count=4096");
+    persist();
+    queueList.clear();
+    options.clear();
+    player.volume = 0;
+    restore();
+    if (queueList.size() != 1025 || queueList.path(1024) != L"1023" ||
+        player.volume != 49 || value("PRAGMA integrity_check") != L"ok")
+      return 4;
+    return 0;
+  } catch (...) {
+    return 5;
+  }
+}
 inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
                      bool spaceLibrary = false) {
   ofstream log(player.visualize ? "vector-benchmark.txt"

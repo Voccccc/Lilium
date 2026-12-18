@@ -490,7 +490,7 @@ The same excerpts were rendered again after separating short peak protection fro
 
 Maximum RMS change was +0.506 dB. Peak mono sum error after averaging channels was 1.9 × 10⁻⁸ full scale. No sample overs occurred. Highest measured true peak before matching was −0.24 dBTP, leaving less margin than the original tuning. At 44.1 kHz the two-tone test changed side energy by +0.0394 dB around 55 Hz and +4.2724 dB around 780 Hz. The new repeated-hit test checks that 20 centered peaks per second leave more than 3 dB of side enhancement on this synthetic stereo bed at 48 kHz.
 
-The same matching procedure yielded a largest pair difference of 0.02 LU. Muted Edge playback exercised ten guided pairs and nine randomized trials. The identical speech pair is excluded from scoring. No listener result is available for this revision.
+The same matching procedure yielded a largest pair difference of 0.02 LU. Muted Edge playback exercised ten guided pairs and nine randomized trials. The identical speech pair is excluded from scoring. One listener subsequently reported a subtle improvement in perceived width in informal use. No valid blind scores are available.
 
 ## Space · performance and bypass
 
@@ -506,3 +506,9 @@ A repeat with the second tuning, 100,004 tracks and 60.094 seconds of playback m
 The CPU difference between these individual runs is too small for a scaling conclusion. Native idle at 1309 × 917 with 100,004 tracks measured 38,276 KiB in a separate run. Vector, visible compositor overhead and simultaneous effects are outside these figures.
 
 The Scarlett at 44.1 kHz accepted 16-bit and 24-bit Pure. With Space requested together with other effects, each two-track sample comparison matched 220,774 content frames before WASAPI submission. Pure refused unsupported formats. This bypass test did not repeat the earlier physical loopback measurement.
+
+## Beta preparation · session recovery
+
+Run `node profile-upgrade.cjs path/to/Lilium-win64.zip` with Node 24 and the Alpha 5 archive after building Release. The script checks the archive hash and uses separate directories under build. Alpha 5 saved the seeded database. Two launches of the current player on a copy preserved queue order, duplicate entries, Unicode metadata, cue offsets, position, volume, Pure, Vector, EQ settings, catalog, edits, exclusions and saved search. Queue integer fields changed storage type from decimal text to integers. Space defaulted off. Both SQLite integrity checks passed.
+
+The Release session_full test capped a temporary SQLite database at its existing page count. A 1,025-entry save returned SQLITE_FULL. The previous single entry and volume remained intact. Raising the limit allowed a retry with the pending queue and volume. Integrity checks passed after failure and retry. This does not simulate journal I/O faults or a full system drive. Native idle with 100,004 tracks measured 38,328 KiB.
