@@ -2,6 +2,22 @@
 
 Use a copy of the portable preview. Keep the earlier release and back up your profile before testing with real music. Record the build hash, Windows version, result and any unexpected behavior. Omit personal paths, hardware serial numbers and account details from reports.
 
+## Candidate scope
+
+Beta 1 is unsigned by decision. The stable channel excludes prereleases. Code signing, publisher authentication and an end-to-end signed update are separate future work.
+
+The maintainer reports successful fresh extraction, folder import, playback and reopening on a Windows 11 PC without developer tools. The exact build and hash were not recorded. This covers the tested preview, not the newly packaged beta. Windows 10 testing on the development host uses an isolated profile and system-only PATH. A separate clean Windows 10 machine, real mixed-DPI displays, Narrator and contrast themes remain unverified.
+
+## Candidate checks on Windows 10 build 19044
+
+- The release suite passed nine tests. Full portable extraction, version and notice checks, repeated isolated profile creation and reopen, and UI smoke tests passed using PowerShell 5.1 and 7. Wrong checksums and requiring a signature on the unsigned build both failed as expected.
+- Alpha 5 and 6 ZIPs matched their pinned SHA-256 values. Seeded queue, settings, edits, playlists, exclusions and library rows survived profile migration and a second open. The updater test checked a late installation failure, restoration of an older Signature notice and an untouched adjacent personal file.
+- Muted Shared playback passed on Realtek and FiiO. The default Scarlett endpoint failed again at initialization on the development laptop. The maintainer reports normal Scarlett operation on the desktop PC. A separate WASAPI client reproduced the error using Windows' mix without Lilium, FFmpeg, sample conversion flags or a playback start. This narrows the failure to stream initialization. It does not identify the cause.
+
+The candidate portable ZIP has SHA-256 `64712d709790dafe80e2404663ab998d80d7ed2c6b2e1a98b14733e365b95eda`. The extracted executables matched the tested build byte for byte. A second Release build from an empty CMake directory using the local libraries also passed all nine tests. Static imports resolved to the packaged DLLs, Windows libraries or API sets.
+
+The five-minute muted Shared endurance test on Realtek completed in 300.406 seconds. Space was active with 100,004 library entries, 300 one-second FLAC plays, 299 transitions and zero starvation observations. Sampled peak working set was 39,216 KiB and CPU was 0.453% across eight logical processors. Other build and test activity ran on the host during this check.
+
 ## Portable startup
 
 Use separate clean Windows 10 and 11 x64 installations without a development toolchain. Download the trusted test ZIP and portable-check.ps1 separately. Check the ZIP against a separately recorded SHA-256 before running it. In PowerShell use the following command with the expected hash.
@@ -30,7 +46,7 @@ User-reported checks on the Windows 10 development host with preview 5d6256b. Th
 
 - Scarlett Solo 4th Gen, 44.1 kHz, 256-sample driver buffer. Shared playback retained the position through USB reconnect and sleep while playing and paused. A different USB port also retained the selection. Play resumed without manual reselection.
 - Pure recovered exclusive Direct PCM after unplug and sleep at both 16 and 24 bits. The listener confirmed clean stereo at 16 bits. The 24-bit checks ran with hardware volume down. With interruption at 0:25 of a 30-second file, playback resumed there and advanced automatically about five seconds later in both tests. The player reported zero starvation. This does not establish sample accuracy across recovery.
-- Pure rejected MP3 and resumed 16-bit FLAC without restarting. The rejection message still needs plainer wording.
+- Pure rejected MP3 and resumed 16-bit FLAC without restarting. Beta 1 now suggests switching to Shared playback.
 - WH-1000XM5 Stereo, Shared, 44.1 kHz system mix. Power cycling during active and paused playback retained the selected stereo endpoint and position. Sleep during playback and while paused preserved the position. After waking from paused playback, a double-tap on the right earcup resumed the track at the saved position. The system mix remained at 44.1 kHz stereo after 30 seconds. After resuming, the listener reported clear stereo and the player showed zero starvation.
 - With Default output selected, Windows switched between the XM5 and Scarlett during playback and while paused. Lilium followed the route, including automatic fallback and return after powering the headphones off and on. Headphone play, pause, next and previous commands worked. Metadata, artwork and Dynamic Color followed the selected track.
 
@@ -42,4 +58,4 @@ The FiiO USB DAC-E07K became available on a later muted Shared retry. The 44.1 k
 
 Before public signing, confirm the maintainer account, review and approval roles, repository MFA and signing service MFA. For [SignPath Foundation](https://signpath.org/terms), confirm eligibility and source verification with the provider. Sign only the two project executables. Leave upstream DLLs distinct. Update the public policy, release attribution and role links only after acceptance. Publish matching GPL source, library sources, build instructions, notices and hashes with the ZIP.
 
-Check redistribution rights for the character illustration and reference image separately from the music player code. Review codec and bandwidth-extension patent exposure for intended distribution regions with qualified counsel. No review of the build artifacts alone can settle these questions.
+Review codec and bandwidth-extension patent exposure for intended distribution regions with qualified counsel. No review of the build artifacts alone can settle these questions.

@@ -3,3 +3,4 @@ build/
 *.zip
 out/
 .codex-attachments/
+/nana.png

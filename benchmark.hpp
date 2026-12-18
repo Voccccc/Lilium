@@ -122,8 +122,11 @@ inline int benchmark(ULONGLONG start, bool soak = false, W output = {},
       while (!player.finished && player.position < 200 &&
              secondsNow() < deadline)
         Sleep(10);
-      if (player.finished || player.position < 200)
+      if (player.finished || player.position < 200) {
+        player.cancel();
+        log << "Playback failed to advance: " << utf(player.error) << endl;
         return 17;
+      }
       int before = player.position;
       for (int i = 0; i < int(rows.size()); ++i)
         if (rows[i] < 2)

@@ -64,4 +64,4 @@ New profiles start with **Dynamic color** on. The background, playback text and 
 
 Enable **Vector** in Settings to replace the seek bar with a live waveform. Click or drag anywhere along the wave to seek. Select **Vector reactivity** to cycle through Gentle, Balanced and Vivid. Balanced is the default. Changing playback volume leaves the motion unchanged.
 
-About Lilium displays the installed build. The hidden page features an English adaptation of Eduard Mörike’s [Elfenlied](https://de.wikisource.org/wiki/Elfenlied) and an AI-generated fan illustration of Nana from Lynn Okamoto’s *Elfen Lied*. Character rights belong to the respective rights holders.
+About Lilium displays the installed version. Include it when reporting an issue.

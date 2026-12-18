@@ -8,6 +8,8 @@ SQLite amalgamation is [public domain](https://sqlite.org/copyright.html). Liliu
 
 For an offline player build, extract the companion Lilium-library-sources.zip at the root of the Lilium source tree, run `./bootstrap.ps1 -Offline` and use the same CMake commands. The regression and soak scripts additionally need the fixture encoder from the online bootstrap.
 
+For the unsigned beta, use `./package.ps1 -SideBySide` after the Release regression suite. The ZIP contains `BETA.md` and `SIGNATURE.md`. Run `node profile-upgrade.cjs` with each original Alpha 5 and Alpha 6 ZIP path to check migration. Packaging compares the ZIP manifest to the updater list. The installer test verifies rollback and replacement. Keep these filenames available for the first stable upgrade from this beta.
+
 For stable releases, set LILIUM_VERSION in lilium_version.h to an increasing MAJOR.MINOR.PATCH, update the numeric version and clear the prerelease flag in version.rc. The updater adds the leading v. The [GitHub release](https://github.com/Voccccc/Lilium/releases) must use the identical tag. Attach the tested portable ZIP as `Lilium-win64.zip` with the existing Lilium directory layout and publish the corresponding source archives. The updater trusts this repository, checks GitHub's SHA-256 digest and size (32 MiB maximum), and uses Windows tar.exe. A digest from the same host does not establish publisher identity. Releases that change the runtime file list need a compatible migration.
 
 ## Verification

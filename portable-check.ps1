@@ -34,10 +34,13 @@ foreach($name in 'Lilium.exe','verify_pcm.exe'){
         throw 'Supply the independently confirmed signing certificate SHA-256 to check a signed build'
     }
 }
+foreach($name in 'BETA.md','SIGNATURE.md','LICENSE','GUIDE.md','FFmpeg-build.txt','TagLib-LGPL-2.1.txt'){
+    if(!(Test-Path -LiteralPath (Join-Path $dir $name) -PathType Leaf)){throw "Missing package file $name"}
+}
 $oldPath=$env:PATH
 try{
     $env:PATH="$env:SystemRoot\System32;$env:SystemRoot"
-    foreach($mode in "--check-version v$version",'--verify-controls','--check-session-full','--smoke','--smoke'){
+    foreach($mode in "--check-version v$version",'--verify-controls','--check-session-full','--idle-check','--idle-check','--smoke','--smoke'){
         $start=New-Object System.Diagnostics.ProcessStartInfo
         $start.FileName=Join-Path $dir 'Lilium.exe'
         $start.WorkingDirectory=$root.FullName

@@ -347,7 +347,7 @@ struct Player {
           auto format = av_get_packed_sample_fmt(m.c->sample_fmt);
           if (!((format == AV_SAMPLE_FMT_S16 && bits == 16) ||
                 (format == AV_SAMPLE_FMT_S32 && (bits == 24 || bits == 32))))
-            throw L"Pure requires integer 16, 24 or 32 bit PCM";
+            throw L"Pure can’t play this format. Turn Pure off to use Shared playback.";
         }
         ComPtr<IMMDevice> d;
         auto e = enumerator();

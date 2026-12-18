@@ -370,7 +370,7 @@ These measurements end immediately before WASAPI ReleaseBuffer. Shared output ma
 
 ## 44–45 · Local Release preview
 
-Both milestones passed all six CTest cases. The preview renderer produced the German and English poem layouts. These snapshots do not measure animation frame pacing.
+Both milestones passed all six CTest cases. Preview snapshots do not measure animation frame pacing.
 
 The session test injected an SQLite failure on the third queue insert after changing track order and volume. It verified rollback, restored the previous first track, queue count, current index, volume and Acoustics settings, then saved again successfully. Saving 100,004 queue entries took 88.2 ms in memory. The test checked the stored row count. This excludes filesystem latency and power loss.
 
@@ -542,3 +542,9 @@ Release contour_test checks 538 reference fits at full intensity. Over 46 sixth-
 For WH-1000XM5 to HD 600 emulation at 48 kHz, the actual stereo sine/cosine response relative to A differed from the plotted correction by at most 0.000002 dB at the 55 design frequencies. Combined overload and A/B tests passed at 8, 44.1, 48, 96 and 192 kHz. PCM tests passed an active Signature bank to the Pure packet writer and compared output bytes across 16, 24 and 32 bits.
 
 Run Lilium.exe --bench-signature after regression.ps1 from build. With muted Shared output, two scrolling metadata lines, Signature at 80% for Sony WH-1000XM5, Space, Clarity, Depth and Balance, six seconds of playback measured 0.292% CPU across eight logical processors, 25,704 KiB peak sampled working set, 59.99 offscreen frames/s, five transitions and zero starvation observations. This is a short synthetic workload. Visible desktop composition and device-specific driver costs may vary.
+
+## 1.0 Beta 1 candidate
+
+Windows 10 build 19044, LLVM-MinGW Release, eight logical processors. The 100,004-track idle run measured 38,408 KiB at 1309 × 917. Elapsed time from process creation through first hidden paint was 457 ms. The short muted Realtek Shared benchmark measured 0.321% CPU, 25,076 KiB sampled peak and zero starvation. With Signature, Clarity, Depth, Balance, Space and scrolling enabled the separate short run measured 0.616% CPU, 25,912 KiB sampled peak, 59.99 offscreen frames/s and zero starvation.
+
+On the development laptop the Scarlett default returned 0x8007054F from Shared initialization, including a separate client with the reported 44.1 kHz 32-bit mix and no stream flags. Explicit Realtek and FiiO playback both passed 44.1 kHz client to 48 kHz system mix, 176,400 submitted frames and three transitions. No system routing or volume settings were changed.

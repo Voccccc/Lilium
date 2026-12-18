@@ -525,7 +525,7 @@ void paint(Graphics &g, float w, float h) {
         float step = min(25.f, (h - 125) / 22),
               size = min({17.f, step * .79f, left * .033f});
         float width = min(left * .30f, (h - 117 - 14 * step) / 1.45f);
-        nana(g, left - width - 10, h - width * 1.45f - 5, width, bg, accent,
+        moonLily(g, left - width - 10, h - width * 1.45f - 5, width, bg, accent,
              light);
         if (verse::started)
           hits.push_back({RectF(0, 100, left, h - 100),
@@ -2429,6 +2429,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     return checkSessionFull();
   if (W(args) == L"--soak")
     return benchmark(began, true);
+  if (W(args).starts_with(L"--endurance-device {0.0.0."))
+    return benchmark(began, true, W(args).substr(wcslen(L"--endurance-device ")), true, true);
   if (W(args) == L"--endurance")
     return benchmark(began, true, {}, true, true);
   if (W(args) == L"--soak-space")
@@ -2446,6 +2448,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   fclose(report);
   return result;
 #endif
+  if (W(args).starts_with(L"--bench-signature-device {0.0.0."))
+    return benchmark(began, false, W(args).substr(wcslen(L"--bench-signature-device ")), false, false, true, true);
   if (W(args) == L"--bench-signature")
     return benchmark(began, false, {}, false, false, true, true);
   if (W(args) == L"--bench-scroll")

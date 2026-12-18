@@ -35,28 +35,38 @@ int wmain(int argc, wchar_t **argv) {
       }
       data[0] ^= 1;
       auto app = stage(root, r, data);
+      // Catch new notices omitted from the updater even when the ZIP is valid.
+      for (const auto &entry : fs::directory_iterator(app)) {
+        auto name = entry.path().filename().wstring();
+        if (find(begin(files), end(files), name) == end(files))
+          return 18;
+      }
       if (!run(app / L"Lilium.exe", L"--check-version " + r.tag, app))
         return 14;
       ofstream(root / L"Lilium.exe") << "old";
       ofstream(root / L"avcodec-62.dll") << "old";
       ofstream(root / L"FFmpeg-build.txt") << "old";
+      ofstream(root / L"SIGNATURE.md") << "old";
       ofstream(root / L"personal.txt") << "keep";
       auto broken = stage(root, r, data);
-      fs::remove(broken / L"swresample-6.dll");
+      fs::remove(broken / L"Lilium.exe");
       if (install(broken, false) ||
           fs::file_size(root / L"avcodec-62.dll") != 3 ||
-          fs::exists(root / L"avutil-60.dll"))
+          fs::file_size(root / L"SIGNATURE.md") != 3 ||
+          fs::exists(root / L"BETA.md") || fs::exists(root / L"avutil-60.dll"))
         return 15;
       if (!install(app, false) || fs::file_size(root / L"Lilium.exe") <= 3 ||
           fs::file_size(root / L"personal.txt") != 4 ||
           !fs::is_regular_file(root / L"SPACE.md") ||
+          !fs::is_regular_file(root / L"BETA.md") ||
+          fs::file_size(root / L"SIGNATURE.md") <= 3 ||
           fs::file_size(app.parent_path() / L"previous" / L"Lilium.exe") != 3)
         return 16;
       puts("Checksum rejection, staged version, rollback, portable upgrade and "
            "preserved user files passed");
       return 0;
     }
-    if (!newer(L"v0.2.0") || newer(L"v0.1.9"))
+    if (!newer(L"v1.0.0") || newer(L"v0.99.99") || !newer(L"v1.0.1"))
       return 17;
     vector<BYTE> abc{'a', 'b', 'c'};
     auto digest = sha(abc);
@@ -74,6 +84,7 @@ int wmain(int argc, wchar_t **argv) {
     for (auto [key, value] :
          vector<pair<W, W>>{{L"v1.10.1", L"v2.1.2-beta"},
                             {L"false", L"true"},
+                            {L"prerelease\":false", L"prerelease\":true"},
                             {L"123,", L"999999999,"},
                             {L"sha256:", L"md5:"},
                             {L"Lilium-win64.zip", L"other.zip"}}) {

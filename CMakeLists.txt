@@ -24,6 +24,8 @@ add_executable(Lilium WIN32 main.cpp)
 target_link_libraries(Lilium PRIVATE indexdb gdiplus comdlg32 shell32 gdi32 propsys)
 target_link_libraries(Lilium PRIVATE shlwapi winhttp bcrypt)
 enable_language(RC)
+# llvm-windres does not emit dependency files for resource includes.
+set_property(SOURCE version.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/lilium_version.h")
 target_sources(Lilium PRIVATE dialogs.rc version.rc)
 add_executable(device_test device.cpp)
 add_executable(acoustics_test acoustics/test.cpp)

@@ -1,8 +1,8 @@
-# Lilium 0.2 development status
+# Lilium 1.0 Beta 1 development status
 
 Windows x64 release configuration, local testing build. Distribution and hardware sign-off remain open. The numbered commits describe implemented work. See [benchmarks](BENCHMARKS.md) for individual measurements and [Acoustics](ACOUSTICS.md) for provenance and validation limits.
 
-## Local preview after Alpha 6
+## Unsigned beta candidate
 
 [Signature](SIGNATURE.md) shares the Equalizer with Manual EQ. Its offline catalogue separates AutoEq estimates from SBAF measurements. Physical validation on individual headphones and listener preference testing remain open.
 
@@ -12,13 +12,13 @@ Graphic EQ presets animate with the shared frame clock. [Space](SPACE.md) is an 
 
 Hidden-window checks on Windows 10 IoT Enterprise LTSC build 19044 exercised simulated 100%, 125%, 150% and 200% scaling, native search font and bounds, Tab navigation, accessible slider values and toggle states. Hardware and clean-machine checks are listed in BETA-TESTS.md in the source tree.
 
-A populated Alpha 5 profile passed upgrade and reopen. SQLite storage exhaustion passed rollback and retry. Physical filesystem exhaustion during journaling remains untested. Before Beta 1, prioritize clean Windows 10 and 11 tests including mixed display scaling and keyboard access. Review notices, distribution rights, signed update behavior and the public publisher identity before distribution.
+Populated Alpha 5 and Alpha 6 profiles passed upgrade and reopen. SQLite storage exhaustion passed rollback and retry. Physical filesystem exhaustion during journaling remains untested. The maintainer verified extraction, import, playback and reopening of a preview on Windows 11 without developer tools. A separate clean Windows 10 test, physical mixed-DPI checks and assistive technology testing remain open. Beta 1 is unsigned and distributed manually.
 
 ## Scarlett Solo 4th Gen testing
 
 Pure playback passed the Solo's internal digital loopback comparison at 44.1 kHz with 16-bit and 24-bit stereo, including a gapless file transition. This covers the digital return path. Separate cable tests identified the expected left and right signals at both bit depths on the physical line outputs. These are continuity checks only. Pure now starts each new stream with two silent device buffers and allows queued samples to finish before the stream closes. Compatible tracks sharing the stream incur no extra wait between them.
 
-Shared and Pure queue edits passed on the Solo at both 44.1 and 48 kHz with a reported 256-sample driver buffer. Pure accepted 16-bit and 24-bit stereo at the selected device rate. The earlier startup failure remains unexplained. See [measurements](BENCHMARKS.md) for the distinction between submitted samples and physical output.
+Shared and Pure queue edits passed on the Solo at both 44.1 and 48 kHz with a reported 256-sample driver buffer. Pure accepted 16-bit and 24-bit stereo at the selected device rate. The startup failure recurred on the development laptop during Beta 1 qualification. The maintainer reports normal operation on the desktop PC. A standalone WASAPI client using the reported 44.1 kHz Windows mix also failed with 0x8007054F. The root cause remains unresolved. Muted Shared playback passed on Realtek and FiiO. See [measurements](BENCHMARKS.md) for the distinction between submitted samples and physical output.
 
 Muted Shared playback passed a simulated suspend and wake, failed output selection and retry. The player retains the position until Play is pressed. Physical USB reconnection and sleep recovery passed in Shared and Pure on the tested Windows 10 host. See BETA-TESTS.md for scope and limitations.
 
@@ -26,11 +26,11 @@ Windows reported a different playback endpoint ID between runs. A saved selectio
 
 ## Bluetooth testing
 
-The WH-1000XM5 Stereo profile passed active and paused reconnection, sleep while playing and paused, default output switching and headset transport controls in Shared mode. Windows 11 coverage remains open.
+The WH-1000XM5 Stereo profile passed active and paused reconnection, sleep while playing and paused, default output switching and headset transport controls in Shared mode. Windows 11 Bluetooth recovery coverage remains open.
 
 ## Alpha 6
 
-The seven-click About scene reveals a vector portrait and bilingual verse. Click the verse to finish immediately. Session saves now replace settings and queue together. If saving fails on close, retry, keep the app open or close with the previous saved session.
+Session saves now replace settings and queue together. If saving fails on close, retry, keep the app open or close with the previous saved session.
 
 Exercise device changes, sleep and resume on Windows 10 and 11. Check animation timing and text at multiple display scales. Record physical output separately from software frame comparisons.
 
@@ -67,10 +67,10 @@ The separate 60-second FLAC run measured 0.094% CPU and a sampled playback peak 
 
 ## Distribution checklist
 
-The portable QA script passed on the development machine under PowerShell 5.1 and 7 with a system-only PATH and isolated profile. A wrong hash and a required signature on an unsigned ZIP were rejected. The three library source archives matched the bootstrap hashes. The local FFmpeg configuration has GPL, nonfree and version 3 options disabled. Its four DLLs are shipped separately. TagLib is linked statically and its source is in the companion archive. Review the portrait in poem.hpp and the unused nana.png reference before public distribution. The portable Windows ZIP is unsigned. Product version metadata identifies Lilium in Windows file properties. The packaging script checks for embedded Windows profile paths before archiving. Neither the metadata nor the GitHub digest authenticates a publisher. FFmpeg is built locally from the pinned upstream source with external library autodetection and networking disabled. The library archive contains that source, TagLib, SQLite and build scripts. The ZIP contains replaceable codec DLLs and license notices. Before a stable release, review the source and notice bundle, resolve codec and bandwidth-extension patent questions, sign the release, test on a clean Windows machine and verify the physical signal path. The GPL-3.0-only source is public on [GitHub](https://github.com/Voccccc/Lilium). Alpha 6 is an unsigned test build. No Sony equivalence is claimed.
+The portable QA script passed on the development machine under PowerShell 5.1 and 7 with a system-only PATH and isolated profile. A wrong hash and a required signature on an unsigned ZIP were rejected. The three library source archives matched the bootstrap hashes. The local FFmpeg configuration has GPL, nonfree and version 3 options disabled. Its four DLLs are shipped separately. TagLib is linked statically and its source is in the companion archive. The portable Windows ZIP is unsigned. Product version metadata identifies Lilium in Windows file properties. The packaging script checks for embedded Windows profile paths before archiving. Neither the metadata nor the GitHub digest authenticates a publisher. FFmpeg is built locally from the pinned upstream source with external library autodetection and networking disabled. The library archive contains that source, TagLib, SQLite and build scripts. The ZIP contains replaceable codec DLLs and license notices. Before a stable release, review the source and notice bundle, resolve codec and bandwidth-extension patent questions, sign the release, test on a clean Windows machine and verify the physical signal path. The GPL-3.0-only source is public on [GitHub](https://github.com/Voccccc/Lilium). Beta 1 is an unsigned test build. No Sony equivalence is claimed.
 
 ## Updates
 
 The on-demand GitHub check reached the public repository and correctly found no stable release. Offline tests cover numeric version sorting, malformed metadata, bad hashes, staged installation and rollback after file failure. A real signed release download and restart still need validation. Install from the full extracted portable package and keep backups until the upgrade is confirmed.
 
-Clarity, Depth, Balance and both EQs crossfade across 20 ms. Restore and ReplayGain can reopen playback. See ACOUSTICS.md for test limits.
+Clarity, Depth, Balance, Signature and manual EQ crossfade across 20 ms. Restore and ReplayGain can reopen playback. See ACOUSTICS.md for test limits.
