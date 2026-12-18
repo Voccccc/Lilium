@@ -10,11 +10,11 @@ The maintainer reports successful fresh extraction, folder import, playback and 
 
 ## Candidate checks on Windows 10 build 19044
 
-- The release suite passed nine tests. Full portable extraction, version and notice checks, repeated isolated profile creation and reopen, and UI smoke tests passed using PowerShell 5.1 and 7. Wrong checksums and requiring a signature on the unsigned build both failed as expected.
+- The refreshed release suite passed ten tests, including one-time recursive folder imports, duplicate handling, exclusions, restart persistence and watched-folder reconciliation. Full portable extraction, version and notice checks, repeated isolated profile creation and reopen, and UI smoke tests passed using PowerShell 5.1 and 7. Wrong checksums and requiring a signature on the unsigned build both failed as expected.
 - Alpha 5 and 6 ZIPs matched their pinned SHA-256 values. Seeded queue, settings, edits, playlists, exclusions and library rows survived profile migration and a second open. The updater test checked a late installation failure, restoration of an older Signature notice and an untouched adjacent personal file.
 - Muted Shared playback passed on Realtek and FiiO. The default Scarlett endpoint failed again at initialization on the development laptop. The maintainer reports normal Scarlett operation on the desktop PC. A separate WASAPI client reproduced the error using Windows' mix without Lilium, FFmpeg, sample conversion flags or a playback start. This narrows the failure to stream initialization. It does not identify the cause.
 
-The candidate portable ZIP has SHA-256 `64712d709790dafe80e2404663ab998d80d7ed2c6b2e1a98b14733e365b95eda`. The extracted executables matched the tested build byte for byte. A second Release build from an empty CMake directory using the local libraries also passed all nine tests. Static imports resolved to the packaged DLLs, Windows libraries or API sets.
+The refreshed Beta 1 portable ZIP has SHA-256 `5a8e1c0d5f7a989c1f2e7a305fdb4447c6637d9e5299e4ac0ed22232cf32c9ba`. The extracted executables matched the tested build byte for byte. The original Beta 1 build also passed its nine tests from an empty CMake directory using the local libraries. Static imports resolved to the packaged DLLs, Windows libraries or API sets.
 
 The five-minute muted Shared endurance test on Realtek completed in 300.406 seconds. Space was active with 100,004 library entries, 300 one-second FLAC plays, 299 transitions and zero starvation observations. Sampled peak working set was 39,216 KiB and CPU was 0.453% across eight logical processors. Other build and test activity ran on the host during this check.
 

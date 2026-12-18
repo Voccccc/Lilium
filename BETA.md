@@ -4,10 +4,16 @@
 
 This unsigned prerelease introduces Signature headphone correction, Space for stereo listening and improved playback recovery after sleep or a disconnected device.
 
+## Updated Beta 1 download
+
+**Folder importing is now available.** Choose **Add music → Import folder** or press **Shift+O** in the library to scan a folder and its subfolders once. Repeating an import skips duplicates and keeps tracks you removed hidden. Choose **Watch a folder** to follow future changes automatically.
+
+If your copy of Beta 1 opens a file picker directly when you click **Add music**, download the refreshed ZIP and checksums above. The version remains `v1.0.0-beta.1`. The stable updater won’t install this refresh.
+
 ## Start listening
 
 1. Compare the ZIP's SHA-256 with the published checksum. This checks the download for changes. It does not verify a publisher.
-2. Close other copies of Lilium. If you have used an alpha, back up `%LOCALAPPDATA%\Lilium` first. The beta shares your saved library, queue and settings.
+2. Close other copies of Lilium. If you’ve used Lilium before, back up `%LOCALAPPDATA%\Lilium` first. Your saved library, queue and settings carry over.
 3. Extract **Lilium-win64.zip** into a new folder and open **Lilium.exe**. Windows may warn about an unknown publisher. Only run a copy you trust.
 4. Drop in an album and start with Shared playback. **Lower your hardware volume before enabling Pure.** Pure bypasses player volume and all Acoustics processing.
 

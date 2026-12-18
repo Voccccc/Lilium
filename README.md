@@ -9,12 +9,12 @@ Beta 1 is an **unsigned prerelease**. Extract it into a new folder. If you’re 
 ## Start listening
 
 1. Extract the entire Windows ZIP and open **Lilium.exe**.
-2. Drop in files or a folder. Choose **Settings → Music library → Watch a folder** to follow changes automatically.
+2. Choose **Add music → Import folder** or press **Shift+O** to scan a folder and its subfolders once. To follow future changes, choose **Watch a folder**.
 3. Double-click a track. Open **Acoustics → Equalizer** to find your headphones in Signature or adjust the ten bands in Manual EQ.
 
 Lilium plays FLAC, WAV, ALAC, AIFF, MP3, AAC, Vorbis and Opus. It reads embedded covers and nearby artwork. Online artwork lookup is optional.
 
-**Coming in the next build** · Choose **Add music → Import folder** to add a folder and its subfolders once. Choose **Watch a folder** to keep following changes.
+Already using Beta 1? If **Add music** opens a file picker directly, download the refreshed ZIP above and extract it into a new folder. The version number is unchanged.
 
 ## Choose your sound
 
