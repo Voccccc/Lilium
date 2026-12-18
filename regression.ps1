@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+param([ValidatePattern('^\{0\.0\.0\.[0-9a-f]+\}\.\{[0-9a-f-]+\}$')][string]$PlaybackID)
 $ErrorActionPreference='Stop'
 cmake --build build
 if($LASTEXITCODE){throw 'Build failed'}
@@ -28,9 +29,11 @@ try {
   if($smoke.ExitCode){throw "Startup test failed with $($smoke.ExitCode)"}
   Write-Output "Window launch $attempt passed"
  }
- ./device_test.exe
+ if($PlaybackID){ ./device_test.exe --device $PlaybackID }
+ else { ./device_test.exe }
  if($LASTEXITCODE){throw 'Muted WASAPI test failed'}
- $p=Start-Process ./Lilium.exe -ArgumentList '--bench' -WindowStyle Hidden -WorkingDirectory (Get-Location) -PassThru -Wait
+ $bench=if($PlaybackID){"--bench-device $PlaybackID"}else{'--bench'}
+ $p=Start-Process ./Lilium.exe -ArgumentList $bench -WindowStyle Hidden -WorkingDirectory (Get-Location) -PassThru -Wait
  Get-Content measurements.txt
  if($p.ExitCode){throw "Integration test returned $($p.ExitCode)"}
 } finally { Pop-Location }

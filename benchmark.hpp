@@ -14,7 +14,7 @@ inline double cpuTime() {
   };
   return secs(c) + secs(d);
 }
-inline int benchmark(ULONGLONG start, bool soak = false) {
+inline int benchmark(ULONGLONG start, bool soak = false, W output = {}) {
   ofstream log(player.visualize ? "vector-benchmark.txt"
                : soak           ? "soak.txt"
                                 : "measurements.txt");
@@ -35,6 +35,7 @@ inline int benchmark(ULONGLONG start, bool soak = false) {
     catalog.start(win, soak ? L"bench-" + to_wstring(GetTickCount64()) + L".db"
                             : W(L":memory:"));
     restore();
+    device = output;
     reload();
     frame(false);
     log << "Init through first frame (ms after wWinMain) "
@@ -126,8 +127,8 @@ inline int benchmark(ULONGLONG start, bool soak = false) {
     options.clear();
     queueList.clear();
     restore();
-    if (queueList.size() != 4 || current != 0 || player.volume != 0 ||
-        queueList.path(0) != firstPath)
+    if (device != output || queueList.size() != 4 || current != 0 ||
+        player.volume != 0 || queueList.path(0) != firstPath)
       return 3;
     if (!effects.graphic || !effects.depth || effects.depthAmount != 7 ||
         effects.bands != profiles[2])
@@ -139,7 +140,8 @@ inline int benchmark(ULONGLONG start, bool soak = false) {
     active = true;
     auto begin = GetTickCount64();
     double cpu = cpuTime();
-    player.play(soak ? L"minute.flac" : now().path, L"", false, 0, 0, 0, next);
+    player.play(soak ? L"minute.flac" : now().path, device, false, 0, 0, 0,
+                next);
     size_t peak = 0;
     Bitmap display(1040, 700);
     {

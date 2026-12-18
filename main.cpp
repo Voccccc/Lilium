@@ -2169,12 +2169,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   if (W(args) == L"--soak")
     return benchmark(began, true);
 #ifdef LILIUM_PACKET_TEST
-  if (W(args) != L"--edit-check")
+  W command(args), prefix = L"--edit-check-device ";
+  if (command != L"--edit-check" &&
+      (command.find(prefix) != 0 || command.size() == prefix.size()))
     return 1;
   auto report = fopen("queue-packets.txt", "w");
   if (!report)
     return 2;
-  int result = editCheck(report);
+  int result = editCheck(
+      report, command == L"--edit-check" ? W{} : command.substr(prefix.size()));
   fclose(report);
   return result;
 #endif
@@ -2184,6 +2187,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   }
   if (W(args) == L"--bench")
     return benchmark(began);
+  if (W(args).starts_with(L"--bench-device {0.0.0."))
+    return benchmark(began, false, W(args).substr(wcslen(L"--bench-device ")));
   if (W(args) == L"--verify-controls") {
 
     // Exercise a half-finished fade and a reversal without sleeping.

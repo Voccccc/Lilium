@@ -375,3 +375,15 @@ Both milestones passed all six CTest cases. The preview renderer produced the Ge
 The session test injected an SQLite failure on the third queue insert after changing track order and volume. It verified rollback, restored the previous first track, queue count, current index, volume and Acoustics settings, then saved again successfully. Saving 100,004 queue entries took 88.2 ms in memory. The test checked the stored row count. This excludes filesystem latency and power loss.
 
 The hidden native window at 1046 × 733 with a 100,004-track library used 36,584 KiB at idle. Process creation through hidden paint took 572 ms. The separate 6.17-second muted playback test recorded five transitions and zero starvation observations.
+
+## Scarlett Solo 4th Gen · initial 48 kHz session
+
+Focusrite USB Audio driver 4.150.0.432, Windows mix at 48 kHz. The first five Shared 16-bit queue edits compared exactly at WASAPI submission with zero drops. These covered all three 44.1 kHz cases and the first two 48 kHz cases. Windows then returned 0x8007054F when opening the next stream. A separate WASAPI client reproduced this on the Scarlett with the native mix format and no stream flags. That client opened Realtek successfully.
+
+At this setting the exclusive format query accepted 48 kHz stereo at 16 and 24 bits. Both failed to initialize during the fault. No Pure playback or loopback result was obtained. A format query alone does not establish playback support.
+
+Six Release CTest cases passed. The default-output integration run stopped at the muted audio test. Native idle working set was 38,472 KiB with 100,004 tracks at 1309 × 917 pixels.
+
+After USB reconnection at 48 kHz the standalone client still returned 0x8007054F at initialization in Shared and in 16-bit and 24-bit Pure with both event and timer scheduling. Windows exposed the analogue inputs only. No loopback was captured.
+
+On the same machine the Realtek control completed 18 Shared and 12 Pure queue-edit cases at 44.1 and 48 kHz with exact packet comparisons and zero drops. Pure rejected 32-bit input at both rates. These are Realtek results only.

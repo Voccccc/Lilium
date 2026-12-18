@@ -64,9 +64,12 @@ struct Stream {
                                           &fmt.Format, nullptr) != S_OK) {
       extended = true;
       fmt = format(rate, channels, bits, true, true);
-      if (client->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &fmt.Format,
-                                    nullptr) != S_OK)
-        throw L"Pure rejected: no exact device format for this PCM stream";
+      HRESULT support = client->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE,
+                                                  &fmt.Format, nullptr);
+      if (support == AUDCLNT_E_UNSUPPORTED_FORMAT || support == S_FALSE)
+        throw L"Pure rejected: match the device rate to the track or use "
+              L"Shared.";
+      check(support);
     }
     auto init = [&](REFERENCE_TIME duration) {
       return client->Initialize(
@@ -88,6 +91,9 @@ struct Stream {
       activate();
       result = init((10000000LL * size + rate / 2) / rate);
     }
+    if (result == HRESULT_FROM_WIN32(ERROR_INTERNAL_ERROR))
+      throw L"Windows couldn't start audio. Reconnect the device or choose "
+            L"another output. (0x8007054F)";
     if (result == AUDCLNT_E_DEVICE_IN_USE)
       throw L"Output is in use by another application";
     if (result == AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED)

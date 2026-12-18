@@ -20,6 +20,18 @@ Run `./idle.ps1` after the soak test to open the generated index with an isolate
 
 **Checking gapless queue edits**. Build the optional test target with `cmake --build build --target queue_packet_test`. Run `./queue_packet_test.exe --edit-check` from the build directory and wait for it to exit. It replaces four edit-probe WAVs and queue-packets.txt in that directory. It opens the default output in Shared and Pure, temporarily taking exclusive control and submitting low-level nonzero probes. It invokes the library confirmation controls with an in-memory profile. Cases 0, 1 and 2 remove the playing file, the following file, and the playing file plus two following files respectively. Check the exit code and queue-packets.txt for exact sample comparisons, transition counts, drops and unsupported formats. Capture code is excluded from the player build.
 
+To test a specific output without changing the Windows default, pass `--edit-check-device` followed by the MMDevice playback ID. Get the ID from the last component of the matching AudioEndpoint instance ID in PowerShell. Run from a disposable working directory.
+
+```powershell
+Get-PnpDevice -PresentOnly -Class AudioEndpoint |
+  Where-Object InstanceId -Like '*{0.0.0.*' |
+  Select-Object FriendlyName, @{Name='PlaybackID';Expression={$_.InstanceId.Split('\')[-1]}}
+```
+
+With an explicit endpoint, a Pure format rejected before the first case is listed as unavailable. The test requires exact comparisons in both modes and fails on initialization errors, drops, mismatches or loss of a previously accepted format. Check individual rates in the report. Some interfaces only expose the rate currently selected in their control panel. The comparison ends at WASAPI submission and does not record any inputs.
+
+For the muted regression suite, use `./regression.ps1 -PlaybackID $id` with the same ID. Both the device test and the integration benchmark use this output. Omitting the parameter keeps the Windows default.
+
 ## Architecture
 
 * audio.hpp owns FFmpeg input, sample packing, device enumeration and WASAPI output. A producer feeds a bounded single-producer single-consumer PCM ring. Rendering reads atomics and copies samples. Shared output applies volume and clamps peaks. Pure uses integer interleaving and packing only. endpoint.hpp negotiates formats, handles aligned buffers and fills WASAPI packets. The worker waits for WASAPI events, and requests MMCSS audio scheduling.

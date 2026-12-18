@@ -3,11 +3,16 @@
 // Compare complete submitted packets against distinct input sequences,
 // including both samples adjacent to each unaligned splice. No latency search
 // or tolerance.
-int editCheck(FILE *report) {
+int editCheck(FILE *report, const W &target) {
   prefs.open(L":memory:");
   restore();
+  device = target;
+  if (!device.empty())
+    fprintf(report, "Endpoint %s\n", utf(device).c_str());
+  fflush(report);
   auto &p = player;
   int tested[2] = {};
+  bool unavailable = false;
   for (bool pure : {false, true})
     for (unsigned bits : {16, 24, 32})
       for (unsigned hz : {44100, 48000}) {
@@ -61,8 +66,10 @@ int editCheck(FILE *report) {
             p.cancel();
             fprintf(report, "%s %u/%u unavailable: %s\n",
                     pure ? "Pure" : "Shared", hz, bits, utf(p.error).c_str());
-            if (!pure || bits != 32)
-              return 10;
+            fflush(report);
+            if (!pure || p.error.find(L"Pure rejected:") != 0 ||
+                (bits != 32 && target.empty()) || scenario != 0)
+              unavailable = true;
             break;
           }
           if (p.finished || p.position < 150)
@@ -118,10 +125,13 @@ int editCheck(FILE *report) {
                   pure ? "Pure" : "Shared", hz, bits, scenario,
                   (unsigned long long)p.tail.load(), expected.size() / stride,
                   p.advance.load(), p.drops.load(), exact ? "exact" : "FAIL");
+          fflush(report);
           if (!exact)
             return 11;
           tested[pure]++;
         }
       }
+  if (unavailable)
+    return 10;
   return tested[0] && tested[1] ? 0 : 12;
 }
